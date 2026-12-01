@@ -1,4 +1,10 @@
-import hashlib
+import sys
+from datetime import datetime, timezone
+
+try:
+    import resource
+except ImportError:
+    resource = None
 import threading
 import time
 from contextlib import closing
@@ -11,6 +17,7 @@ from stable_baselines3.common.monitor import Monitor
 
 from .simulation import ENV
 from . import store
+from .models import save_weights
 
 
 class TrainingJob:
@@ -25,7 +32,7 @@ class TrainingJob:
                 raise ValueError("A training job is already running.")
             self.stop.clear()
             run = store.create("training", "PPO", config)
-            run.update(steps=0, episodes=[], seconds=0)
+            run.update(steps=0, episodes=[], seconds=0, logs=[], checkpoints=[])
             store.save(run)
             self.thread = threading.Thread(target=self.train, args=(run,), daemon=True)
             self.thread.start()
@@ -34,7 +41,24 @@ class TrainingJob:
     def train(self, run):
         started = time.monotonic()
         cancel = self.stop
+        def log(message):
+            run["logs"].append(dict(at=datetime.now(timezone.utc).isoformat(), message=message))
+
+        # Save at most three intermediate policies, after completed PPO updates.
+        interval = max(2048, ((run["config"]["steps"] + 1023) // 1024) * 256)
+
         class Progress(BaseCallback):
+            def _on_rollout_start(self):
+                if self.num_timesteps and self.num_timesteps % interval == 0:
+                    checkpoint = store.create("checkpoint", "PPO", run["config"].copy())
+                    checkpoint.update(parent=run["id"], steps=self.num_timesteps,
+                                      seconds=time.monotonic() - started, status="completed")
+                    save_weights(self.model, checkpoint)
+                    store.save(checkpoint)
+                    run["checkpoints"].append(checkpoint["id"])
+                    log(f"Validated checkpoint at interaction {self.num_timesteps}.")
+                    store.save(run)
+
             def _on_step(self):
                 run["steps"] = self.num_timesteps
                 run["seconds"] = time.monotonic() - started
@@ -42,10 +66,14 @@ class TrainingJob:
                     if "episode" in info:
                         run["episodes"].append(dict(step=self.num_timesteps, reward=info["episode"]["r"]))
                 if self.num_timesteps % 128 == 0:
+                    if resource is not None:
+                        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                        run["process_peak_mib"] = peak / (1024**2 if sys.platform == "darwin" else 1024)
                     store.save(run)
                 return not cancel.is_set()
 
         try:
+            log("Started PPO on CPU with one environment and one compute thread.")
             torch.set_num_threads(1)
             with closing(Monitor(gym.make(ENV))) as env:
                 model = PPO("MlpPolicy", env, seed=run["config"]["seed"], device="cpu", n_steps=256)
@@ -53,14 +81,13 @@ class TrainingJob:
                 if cancel.is_set():
                     run["status"] = "stopped"
                 else:
-                    path = store.root() / (run["id"] + ".zip")
-                    model.save(path)
-                    PPO.load(path, device="cpu")
-                    run.update(status="completed", checkpoint=path.name, bytes=path.stat().st_size,
-                               sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                    save_weights(model, run)
+                    run["status"] = "completed"
+                    log("Final checkpoint saved and reloaded.")
         except Exception as exc:
             run.update(status="failed", error=str(exc))
         finally:
+            log(run.get("error", run["status"].capitalize()))
             run["seconds"] = time.monotonic() - started
             store.save(run)
 

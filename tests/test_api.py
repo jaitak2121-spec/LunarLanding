@@ -43,3 +43,24 @@ def test_live_stream_matches_saved_replay(tmp_path, monkeypatch):
         run = message["completed"]
         assert frames[-1]["reward"] == run["reward"]
         assert api.get("/api/replay/"+run["id"]).json() == frames
+
+
+def test_model_integrity_and_corrupt_records(tmp_path, monkeypatch):
+    from lunar import store
+    from contextlib import closing
+
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        identifier = api.post("/api/train", json={"steps":4096}).json()["id"]
+        job.thread.join(60)
+        run = next(r for r in api.get("/api/runs").json() if r["id"] == identifier)
+        assert run["checkpoints"] and run["logs"] and run["status"] == "completed"
+        assert api.post("/api/evaluate", json={"model":run["checkpoints"][0],"count":1}).is_success
+        path = tmp_path / run["checkpoint"]
+        with path.open("r+b") as handle:
+            handle.write(b"damaged!")
+        assert not next(r for r in api.get("/api/runs").json() if r["id"] == identifier).get("checkpoint")
+        assert api.post("/api/simulate", json={"model":identifier}).status_code == 404
+        with closing(store.connection()) as db, db:
+            db.execute("INSERT INTO records VALUES ('damaged', '{')")
+        assert any(r["status"]=="unreadable" for r in api.get("/api/runs").json())

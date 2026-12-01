@@ -33,8 +33,20 @@ def save(record):
 
 def records():
     with closing(connection()) as db:
-        return [json.loads(row[0]) for row in db.execute(
-            "SELECT body FROM records ORDER BY json_extract(body,'$.created') DESC")]
+        result = []
+        for identifier, body in db.execute("SELECT id, body FROM records"):
+            try:
+                record = json.loads(body)
+                if not isinstance(record, dict) or record.get("id") != identifier or not all(
+                    isinstance(record.get(key), str) for key in ("created", "kind", "status", "algorithm")
+                ) or not isinstance(record.get("config"), dict):
+                    raise ValueError("Invalid metadata")
+            except (TypeError, ValueError):
+                record = dict(id=identifier, kind="damaged record", status="unreadable",
+                              algorithm="—", config={}, created="", versions={},
+                              error="Restore this experiment from a database backup.")
+            result.append(record)
+        return sorted(result, key=lambda r: r["created"], reverse=True)
 
 
 def create(kind, algorithm, config):

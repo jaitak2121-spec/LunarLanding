@@ -9,9 +9,10 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response
-from pydantic import BaseModel, Field, ValidationError
-from stable_baselines3 import PPO
+from fastapi.responses import JSONResponse, Response
+from gymnasium.error import Error as EnvironmentError
+from pydantic import BaseModel, Field
+from .models import policy, available
 
 from . import store
 from .simulation import episode, trajectory
@@ -21,7 +22,7 @@ from .training import job
 @asynccontextmanager
 async def lifespan(app):
     for run in store.records():
-        if run["status"] == "running":
+        if run.get("status") == "running":
             run.update(status="interrupted")
             store.save(run)
     yield
@@ -31,6 +32,19 @@ async def lifespan(app):
 
 
 app = FastAPI(title="LunarLand AI", lifespan=lifespan)
+
+
+@app.exception_handler(EnvironmentError)
+async def environment_error(request, error):
+    return JSONResponse(status_code=503, content={"detail":
+        "Environment unavailable. Run uv sync --locked and check the Box2D installation."})
+
+
+@app.exception_handler(OSError)
+@app.exception_handler(MemoryError)
+async def resource_error(request, error):
+    return JSONResponse(status_code=503, content={"detail":
+        "Operation could not finish. Check free memory, disk space and data directory permissions."})
 
 
 class Simulation(BaseModel):
@@ -47,26 +61,12 @@ class Evaluation(Simulation):
     count: int = Field(default=5, ge=1, le=100)
 
 
-def policy(model):
-    if model is None:
-        return None
-    path = store.root() / f"{model}.zip"
-    if not path.is_file():
-        raise HTTPException(404, "Checkpoint unavailable. Select an existing model.")
-    try:
-        agent = PPO.load(path, device="cpu")
-    except Exception as exc:
-        raise HTTPException(422, "Checkpoint could not be loaded.") from exc
-    return lambda obs: agent.predict(obs, deterministic=True)[0]
-
-
 @app.get("/api/runs")
 def runs():
     data = store.records()
     for run in data:
         if run.get("checkpoint"):
-            path = store.root() / run["checkpoint"]
-            if not path.is_file() or path.stat().st_size != run.get("bytes"):
+            if not available(run):
                 run.pop("checkpoint")
     return data
 
@@ -114,8 +114,8 @@ async def live(socket: WebSocket):
         await socket.close()
     except WebSocketDisconnect:
         pass
-    except (ValidationError, HTTPException, RuntimeError, OSError) as exc:
-        await socket.send_json({"error": str(exc)})
+    except Exception as exc:
+        await socket.send_json({"error": f"{exc}. Check the seed, installed dependencies and available disk space."})
         await socket.close(code=1011)
 
 
@@ -124,7 +124,16 @@ def replay(identifier: UUID):
     path = store.root() / f"{identifier}.json"
     if not path.exists():
         raise HTTPException(404, "Replay is missing.")
-    return json.loads(path.read_text())
+    try:
+        frames = json.loads(path.read_text())
+        if not isinstance(frames, list) or not frames or any(
+            not isinstance(frame, dict) or not {"step", "image", "observation", "reward"} <= frame.keys()
+            for frame in frames
+        ):
+            raise ValueError("Invalid frame")
+        return frames
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, "Replay damaged. Restore a backup or rerun this seed.") from exc
 
 
 @app.post("/api/train", status_code=202)
@@ -159,7 +168,7 @@ def evaluate(config: Evaluation):
 def delete(identifier: UUID):
     for run in store.records():
         if run["id"] == str(identifier) and run.get("checkpoint"):
-            (store.root() / run["checkpoint"]).unlink(missing_ok=True)
+            (store.root() / f"{identifier}.zip").unlink(missing_ok=True)
             run.pop("checkpoint")
             return store.save(run)
     raise HTTPException(404, "Model unavailable.")
