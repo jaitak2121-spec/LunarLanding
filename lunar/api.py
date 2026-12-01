@@ -3,16 +3,18 @@ import csv
 import io
 import json
 import statistics
+
+import numpy as np
 from contextlib import asynccontextmanager
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from stable_baselines3 import PPO
 
 from . import store
-from .simulation import episode
+from .simulation import episode, trajectory
 from .training import job
 
 
@@ -60,7 +62,13 @@ def policy(model):
 
 @app.get("/api/runs")
 def runs():
-    return store.records()
+    data = store.records()
+    for run in data:
+        if run.get("checkpoint"):
+            path = store.root() / run["checkpoint"]
+            if not path.is_file() or path.stat().st_size != run.get("bytes"):
+                run.pop("checkpoint")
+    return data
 
 
 @app.post("/api/simulate")
@@ -69,11 +77,46 @@ def simulate(config: Simulation):
     run = store.create("simulation", "PPO" if agent else "Random", config.model_dump(mode="json"))
     result = episode(config.seed, agent, render=True)
     frames = result.pop("frames")
+    save_episode(run, result, frames)
+    return dict(run, frames=frames)
+
+
+def save_episode(run, result, frames):
     path = store.root() / (run["id"] + ".json")
     path.write_text(json.dumps(frames))
     run.update(result, status="completed")
     store.save(run)
-    return dict(run, frames=frames)
+
+
+@app.websocket("/api/live")
+async def live(socket: WebSocket):
+    await socket.accept()
+    try:
+        config = Simulation.model_validate(await socket.receive_json())
+        agent = await asyncio.to_thread(policy, config.model)
+        run = store.create("simulation", "PPO" if agent else "Random", config.model_dump(mode="json"))
+        frames = []
+        stream = trajectory(config.seed, agent, render=True)
+        try:
+            while True:
+                item = next(stream)
+                if "outcome" in item:
+                    save_episode(run, item, frames)
+                    await socket.send_json({"completed": run})
+                    break
+                frames.append(item)
+                await socket.send_json({"frame": item})
+                # One frame per acknowledgement lets the client pause the physics.
+                if await socket.receive_text() != "next":
+                    break
+        finally:
+            stream.close()
+        await socket.close()
+    except WebSocketDisconnect:
+        pass
+    except (ValidationError, HTTPException, RuntimeError, OSError) as exc:
+        await socket.send_json({"error": str(exc)})
+        await socket.close(code=1011)
 
 
 @app.get("/api/replay/{identifier}")
@@ -105,6 +148,10 @@ def evaluate(config: Evaluation):
     scores = [episode(config.seed+i, agent)["reward"] for i in range(config.count)]
     run.update(status="completed", scores=scores, mean=statistics.mean(scores),
                sd=statistics.stdev(scores) if len(scores)>1 else None)
+    if len(scores) >= 10:
+        rng = np.random.default_rng(config.seed)
+        means = rng.choice(scores, size=(2000, len(scores)), replace=True).mean(axis=1)
+        run["mean_ci95"] = np.percentile(means, [2.5, 97.5]).tolist()
     return store.save(run)
 
 

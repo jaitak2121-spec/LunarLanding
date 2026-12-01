@@ -1,0 +1,779 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Orbit,
+  LayoutDashboard,
+  ScanLine,
+  Activity,
+  ChartColumn,
+  Boxes,
+  BookOpen,
+  GraduationCap,
+} from "lucide-react";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  BarChart,
+  Bar,
+  Legend,
+} from "recharts";
+import { request, display, type Run, type Frame } from "./data";
+import { Comparison } from "./Comparison";
+import "./style.css";
+
+const pages = [
+  "Dashboard",
+  "Simulation laboratory",
+  "Training laboratory",
+  "Experiment comparison",
+  "Model library",
+  "Research center",
+  "Learning center",
+];
+const icons = [
+  LayoutDashboard,
+  ScanLine,
+  Activity,
+  ChartColumn,
+  Boxes,
+  BookOpen,
+  GraduationCap,
+];
+const glossary: Record<string, string> = {
+  Agent:
+    "The action chooser. The random baseline samples one of four actions each step.",
+  Environment: "Gymnasium advances the Box2D world one step after each action.",
+  Observation:
+    "Eight numbers describe position, velocity, angle, angular velocity and the two leg contacts.",
+  Action:
+    "Coast, fire the left engine, fire the main engine, or fire the right engine.",
+  Reward:
+    "The benchmark scores changes in motion and position, engine use, leg contact and the final outcome.",
+  Episode:
+    "The trajectory from reset until landing, failure or the step limit.",
+  Policy:
+    "A rule for choosing an action from an observation. PPO learns this rule from experience.",
+  Exploration:
+    "Sampling actions during training helps the policy encounter different outcomes.",
+  Exploitation:
+    "Choosing the most probable learned action uses what the policy has learned.",
+  "Training versus evaluation":
+    "Training changes the weights. Evaluation freezes them and measures returns on specified seeds.",
+  Generalization:
+    "Repeat the evaluation on previously unused seeds to probe performance across initial states.",
+  Limitations:
+    "This two-dimensional educational environment simplifies terrain, fuel and vehicle dynamics.",
+};
+export function Metrics({ items }: { items: [string, string | number][] }) {
+  return (
+    <div className="metrics">
+      {items.map(([k, v]) => (
+        <div key={k}>
+          <small>{k}</small>
+          <strong>{v}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+function History({ runs }: { runs: Run[] }) {
+  return runs.length ? (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            {["Experiment", "Policy", "Seed", "Status", "Recorded"].map((k) => (
+              <th key={k}>{k}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.id}>
+              <td>
+                {r.kind} · {r.id.slice(0, 8)}
+              </td>
+              <td>{r.algorithm}</td>
+              <td>{r.config.seed}</td>
+              <td>{r.status}</td>
+              <td>{new Date(r.created).toLocaleString()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <p>No experiments recorded. Run a simulation to create the first record.</p>
+  );
+}
+function App() {
+  const [page, P] = useState(0),
+    [runs, R] = useState<Run[]>([]),
+    [err, E] = useState(""),
+    [online, O] = useState(false),
+    [busy, B] = useState(false);
+  const [seed, S] = useState(42),
+    [model, M] = useState(""),
+    [steps, T] = useState(8192),
+    [count, C] = useState(5);
+  const [current, U] = useState<Run>(),
+    [frames, F] = useState<Frame[]>([]),
+    [index, I] = useState(0),
+    [playing, A] = useState(false),
+    [speed, V] = useState(1),
+    [term, G] = useState("Agent");
+  const liveSocket = useRef<WebSocket | null>(null);
+  const [live, setLive] = useState(false);
+  useEffect(
+    () => () => {
+      liveSocket.current?.close();
+    },
+    [],
+  );
+  useEffect(() => {
+    let closed = false,
+      ws: WebSocket,
+      timer: ReturnType<typeof setTimeout>;
+    function connect() {
+      ws = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          location.host +
+          "/api/updates",
+      );
+      ws.onmessage = (e) => {
+        if (!closed) {
+          R(JSON.parse(e.data));
+          O(true);
+        }
+      };
+      ws.onclose = () => {
+        if (!closed) {
+          O(false);
+          timer = setTimeout(connect, 2000);
+        }
+      };
+    }
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      ws.close();
+    };
+  }, []);
+  useEffect(() => {
+    if (!playing || !frames.length) return;
+    if (live) {
+      const t = setTimeout(() => {
+        if (liveSocket.current?.readyState === WebSocket.OPEN)
+          liveSocket.current.send("next");
+      }, 80 / speed);
+      return () => clearTimeout(t);
+    }
+    if (index >= frames.length - 1) {
+      A(false);
+      return;
+    }
+    const t = setTimeout(
+      () => I(index + 1),
+      (1000 * (frames[index + 1].step - frames[index].step)) /
+        (current?.fps ?? 50) /
+        speed,
+    );
+    return () => clearTimeout(t);
+  }, [index, playing, frames, speed, current, live]);
+  async function act(fn: () => Promise<void>) {
+    B(true);
+    E("");
+    try {
+      await fn();
+      R(await request("runs"));
+    } catch (e) {
+      E(String(e));
+    } finally {
+      B(false);
+    }
+  }
+  const models = runs.filter((r) => r.checkpoint),
+    trainings = runs.filter((r) => r.kind === "training"),
+    evaluations = runs.filter((r) => r.kind === "evaluation"),
+    replays = runs.filter((r) => r.kind === "simulation");
+  const train = trainings[0],
+    frame = frames[index],
+    cfg = { seed, model: model || null };
+  const active = trainings.some((r) => r.status === "running");
+  const setup = (
+    <>
+      <label>
+        Policy
+        <select value={model} onChange={(e) => M(e.target.value)}>
+          <option value="">Random baseline</option>
+          {models.map((r) => (
+            <option key={r.id} value={r.id}>
+              PPO · {r.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Seed
+        <input
+          type="number"
+          min="0"
+          value={seed}
+          onChange={(e) => S(Number(e.target.value))}
+        />
+      </label>
+    </>
+  );
+  function load(run: Run, data: Frame[]) {
+    U(run);
+    F(data);
+    I(0);
+    A(true);
+  }
+  function endLive() {
+    const ws = liveSocket.current;
+    liveSocket.current = null;
+    ws?.close();
+    setLive(false);
+  }
+  function simulate() {
+    endLive();
+    E("");
+    F([]);
+    I(0);
+    U(undefined);
+    A(true);
+    setLive(true);
+    const ws = new WebSocket(
+      (location.protocol === "https:" ? "wss://" : "ws://") +
+        location.host +
+        "/api/live",
+    );
+    liveSocket.current = ws;
+    ws.onopen = () => ws.send(JSON.stringify(cfg));
+    ws.onmessage = (e) => {
+      if (liveSocket.current !== ws) return;
+      const message = JSON.parse(e.data);
+      if (message.frame) {
+        F((list) => [...list, message.frame]);
+        I((i) => (message.frame.step === 0 ? 0 : i + 1));
+      }
+      if (message.completed) {
+        U(message.completed);
+        A(false);
+        endLive();
+      }
+      if (message.error) {
+        E(message.error);
+        A(false);
+        endLive();
+      }
+    };
+    ws.onclose = () => {
+      if (liveSocket.current === ws) {
+        E("Simulation disconnected. Run the episode again.");
+        endLive();
+        A(false);
+      }
+    };
+  }
+  const playback = (
+    <section>
+      <header>
+        <h2>Simulation viewport</h2>
+        <small>LunarLander-v3</small>
+      </header>
+      <div className="viewport">
+        {frame ? (
+          <img
+            src={"data:image/webp;base64," + frame.image}
+            alt={"Gymnasium lander at step " + frame.step}
+          />
+        ) : (
+          <div>
+            <Orbit size={58} strokeWidth={1} />
+            <h3>Ready for an episode</h3>
+            <p>Launch a policy to view its trajectory.</p>
+          </div>
+        )}
+      </div>
+      <div className="controls">
+        <button disabled={busy || !online} onClick={simulate}>
+          Run simulation
+        </button>
+        <button
+          disabled={!frame}
+          onClick={() => {
+            if (!live && index === frames.length - 1) I(0);
+            A(!playing);
+          }}
+        >
+          {playing
+            ? "Pause"
+            : !live && index === frames.length - 1
+              ? "Replay"
+              : "Play"}
+        </button>
+        <button
+          disabled={!frame}
+          onClick={() => {
+            if (live) {
+              endLive();
+              F([]);
+            }
+            I(0);
+            A(false);
+          }}
+        >
+          Reset
+        </button>
+        <label>
+          Speed
+          <select value={speed} onChange={(e) => V(+e.target.value)}>
+            {[0.5, 1, 2, 4].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <Metrics
+        items={[
+          ["Step", frame?.step ?? "—"],
+          ["Return", display(frame?.reward)],
+          [
+            "Simulated seconds",
+            display(frame && frame.step / (current?.fps ?? 50)),
+          ],
+          [
+            "State",
+            frame
+              ? !live && index === frames.length - 1
+                ? (current?.outcome ?? "Ended")
+                : playing
+                  ? live
+                    ? "Live"
+                    : "Playing"
+                  : "Paused"
+              : "Idle",
+          ],
+        ]}
+      />
+    </section>
+  );
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">
+          <Orbit /> LunarLand <b>AI</b>
+        </div>
+        <small>Research workstation</small>
+        <nav>
+          {pages.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={name}
+                aria-current={i === page ? "page" : undefined}
+                onClick={() => P(i)}
+              >
+                <Icon size={17} />
+                {name}
+              </button>
+            );
+          })}
+        </nav>
+        <footer>Educational physics simulation</footer>
+      </aside>
+      <main>
+        <div className="top">
+          <span>Mission workspace</span>
+          <span className={online ? "ok" : "warn"}>
+            {online ? "● Backend connected" : "○ Connecting to backend"}
+          </span>
+        </div>
+        <h1>{pages[page]}</h1>
+        {err && <p role="alert">{err}</p>}
+        {busy && <p role="status">Processing request…</p>}
+        {page === 0 && (
+          <>
+            <p>
+              Study how a policy learns to land in a two-dimensional lunar
+              environment.
+            </p>
+            <Metrics
+              items={[
+                [
+                  "Training episodes",
+                  online
+                    ? trainings.reduce(
+                        (n, r) => n + (r.episodes?.length ?? 0),
+                        0,
+                      )
+                    : "—",
+                ],
+                ["Saved models", online ? models.length : "—"],
+                ["Training", online ? (active ? "Running" : "Idle") : "—"],
+                ["Latest evaluation mean", display(evaluations[0]?.mean)],
+              ]}
+            />
+            {playback}
+            <section>
+              <header>
+                <h2>Recent experiments</h2>
+                <button onClick={() => P(5)}>Research notes</button>
+              </header>
+              <History runs={runs.slice(0, 5)} />
+            </section>
+          </>
+        )}
+        {page === 1 && (
+          <>
+            <div className="controls">
+              {setup}
+              <label>
+                Saved replay
+                <select
+                  value={current?.id ?? ""}
+                  onChange={(e) => {
+                    const r = replays.find((r) => r.id === e.target.value);
+                    if (r) {
+                      endLive();
+                      act(async () => load(r, await request("replay/" + r.id)));
+                    }
+                  }}
+                >
+                  <option value="">Select episode</option>
+                  {replays.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.id.slice(0, 8)} · {r.outcome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {playback}
+            <section>
+              <h2>Simulated observations</h2>
+              <Metrics
+                items={[
+                  "Horizontal position",
+                  "Vertical position",
+                  "Horizontal velocity",
+                  "Vertical velocity",
+                  "Angle",
+                  "Angular velocity",
+                  "Left contact",
+                  "Right contact",
+                ].map((v, i) => [v, display(frame?.observation[i])])}
+              />
+            </section>
+          </>
+        )}
+        {page === 2 && (
+          <>
+            <section>
+              <h2>PPO training</h2>
+              <div className="controls">
+                <label>
+                  Training seed
+                  <input
+                    type="number"
+                    value={seed}
+                    onChange={(e) => S(+e.target.value)}
+                  />
+                </label>
+                <label>
+                  Interaction budget
+                  <input
+                    type="number"
+                    step="256"
+                    value={steps}
+                    onChange={(e) => T(+e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={active || busy || !online}
+                  onClick={() =>
+                    act(async () => {
+                      await request("train", { seed, steps });
+                    })
+                  }
+                >
+                  Start training
+                </button>
+                <button
+                  disabled={!active}
+                  onClick={() =>
+                    act(async () => {
+                      await request("stop", {});
+                    })
+                  }
+                >
+                  Stop job
+                </button>
+              </div>
+              {train && (
+                <>
+                  <progress value={train.steps} max={train.config.steps} />
+                  <Metrics
+                    items={[
+                      ["Interactions", display(train.steps)],
+                      ["Elapsed seconds", display(train.seconds)],
+                      ["Job status", train.status],
+                    ]}
+                  />
+                  {train.error && <p>{train.error}</p>}
+                </>
+              )}
+            </section>
+            <section>
+              <h2>Training episode return</h2>
+              {train?.episodes?.length ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <LineChart
+                    data={train.episodes.map((r, i, a) => ({
+                      ...r,
+                      average:
+                        a
+                          .slice(Math.max(0, i - 9), i + 1)
+                          .reduce((n, x) => n + x.reward, 0) /
+                        Math.min(i + 1, 10),
+                    }))}
+                  >
+                    <CartesianGrid stroke="#243444" />
+                    <XAxis dataKey="step" name="Environment steps" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend />
+                    <Line dataKey="reward" stroke="#718dc2" dot={false} />
+                    <Line
+                      dataKey="average"
+                      name="10-episode mean"
+                      stroke="#68d8d6"
+                      dot={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <p>Completed training episodes appear here.</p>
+              )}
+              <small>
+                Environment interactions × return (points) · SB3 Monitor
+              </small>
+            </section>
+            <section>
+              <h2>Training history</h2>
+              <History runs={trainings} />
+            </section>
+          </>
+        )}
+        {page === 3 && (
+          <>
+            <section>
+              <h2>Independent evaluation</h2>
+              <div className="controls">
+                {setup}
+                <label>
+                  Episodes
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={count}
+                    onChange={(e) => C(+e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={busy || !online}
+                  onClick={() =>
+                    act(async () => {
+                      await request("evaluate", { ...cfg, count });
+                    })
+                  }
+                >
+                  Evaluate policy
+                </button>
+              </div>
+              <p>
+                Use the same starting seed and episode count for paired
+                comparisons.
+              </p>
+            </section>
+            <section>
+              <h2>Evaluation returns</h2>
+              {evaluations.length ? (
+                <>
+                  <ResponsiveContainer width="100%" height={240}>
+                    <BarChart
+                      data={evaluations.map((r) => ({
+                        name: r.algorithm + " " + r.id.slice(0, 4),
+                        mean: r.mean,
+                      }))}
+                    >
+                      <XAxis dataKey="name" />
+                      <YAxis />
+                      <Tooltip />
+                      <Bar dataKey="mean" fill="#64cdc8" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                  <small>
+                    Evaluation run × mean return (points) · saved evaluation
+                    records
+                  </small>
+                  {evaluations.map((r) => (
+                    <details key={r.id}>
+                      <summary>
+                        {r.algorithm} · {r.id.slice(0, 8)} · mean{" "}
+                        {display(r.mean)} · SD {display(r.sd)}
+                      </summary>
+                      {r.mean_ci95 && (
+                        <p>
+                          95% bootstrap interval for this policy’s mean across
+                          evaluation seeds:{" "}
+                          {r.mean_ci95.map(display).join(" to ")} points
+                        </p>
+                      )}
+                      <p>Per-seed returns (points)</p>
+                      {r.scores?.map((v, i) => (
+                        <span className="value" key={i}>
+                          {r.config.seed + i} → {display(v)}{" "}
+                        </span>
+                      ))}
+                    </details>
+                  ))}
+                </>
+              ) : (
+                <p>
+                  Evaluate a random baseline or a saved checkpoint to compare
+                  returns.
+                </p>
+              )}
+            </section>
+          </>
+        )}
+        {page === 3 && <Comparison runs={runs} />}
+        {page === 4 && (
+          <section>
+            <h2>Saved checkpoints</h2>
+            {!models.length && (
+              <p>
+                Complete a PPO training job to save its validated checkpoint
+                here.
+              </p>
+            )}
+            {models.map((r) => (
+              <article key={r.id}>
+                <h3>PPO · {r.id.slice(0, 8)}</h3>
+                <p>
+                  {new Date(r.created).toLocaleString()} · {display(r.bytes)}{" "}
+                  bytes · {display(r.seconds)} seconds · seed {r.config.seed} ·{" "}
+                  {r.steps} interactions
+                </p>
+                <p>
+                  Evaluation mean{" "}
+                  {display(
+                    evaluations.find((x) => x.config.model === r.id)?.mean,
+                  )}
+                </p>
+                <details>
+                  <summary>Checkpoint and software versions</summary>
+                  <pre>
+                    {r.checkpoint}
+                    {"\n"}
+                    {JSON.stringify(r.versions, null, 2)}
+                  </pre>
+                </details>
+                <button
+                  onClick={() => {
+                    M(r.id);
+                    P(1);
+                  }}
+                >
+                  Open in simulation lab
+                </button>{" "}
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Delete this checkpoint? Experiment records are retained.",
+                      )
+                    )
+                      act(async () => {
+                        await request("models/" + r.id, undefined, "DELETE");
+                        if (model === r.id) M("");
+                      });
+                  }}
+                >
+                  Delete model
+                </button>
+              </article>
+            ))}
+          </section>
+        )}
+        {page === 5 && (
+          <>
+            <section>
+              <h2>Measuring policy improvement</h2>
+              <p>
+                How do interaction budget and training seed affect held-out
+                returns? Train independent PPO policies and compare them with
+                uniformly sampled actions on matched evaluation seeds.
+              </p>
+              <p>
+                Record the software versions, hardware, revision, budget and
+                episode-level scores. Treat runs trained from different seeds as
+                independent experimental units.
+              </p>
+              <p>
+                Future work includes larger seed sets, uncertainty estimates
+                across training runs, and efficiency comparisons.
+              </p>
+              <a href="https://arxiv.org/abs/1707.06347">PPO paper</a> ·{" "}
+              <a href="https://gymnasium.farama.org/environments/box2d/lunar_lander/">
+                Benchmark documentation
+              </a>
+            </section>
+            <section>
+              <header>
+                <h2>Experiment records</h2>
+                <span>
+                  <a href="/api/export/json">Export JSON</a> ·{" "}
+                  <a href="/api/export/csv">CSV</a>
+                </span>
+              </header>
+              <History runs={runs} />
+            </section>
+          </>
+        )}
+        {page === 6 && (
+          <section>
+            <h2>Inside an episode</h2>
+            <p className="loop">
+              Observation → policy → action → environment → reward
+            </p>
+            <label>
+              Explore a concept
+              <select value={term} onChange={(e) => G(e.target.value)}>
+                {Object.keys(glossary).map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <h3>{term}</h3>
+            <p>{glossary[term]}</p>
+            <button onClick={() => P(1)}>Observe an episode</button>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+const root =
+  typeof document === "undefined" ? null : document.getElementById("root");
+if (root) createRoot(root).render(<App />);

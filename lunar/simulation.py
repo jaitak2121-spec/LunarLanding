@@ -18,32 +18,36 @@ def snapshot(env):
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def episode(seed, policy=None, render=False):
+def trajectory(seed, policy=None, render=False):
     with closing(gym.make(ENV, render_mode="rgb_array" if render else None)) as env:
         observation, _ = env.reset(seed=seed)
         env.action_space.seed(seed)
-        frames = []
         total = 0.0
         steps = 0
 
         def record(action):
-            frames.append(dict(step=steps, observation=observation.tolist(),
-                               reward=total, action=action, image=snapshot(env)))
+            return dict(step=steps, observation=observation.tolist(),
+                        reward=total, action=action, image=snapshot(env))
 
         if render:
-            record(None)
+            yield record(None)
         while True:
             action = env.action_space.sample() if policy is None else policy(observation)
             observation, reward, terminated, truncated, _ = env.step(int(action))
             steps += 1
             total += float(reward)
             if render and (steps % 4 == 0 or terminated or truncated):
-                record(int(action))
+                yield record(int(action))
             if terminated or truncated:
                 break
         outcome = "Time limit" if truncated else "Landed" if reward == 100 else "Failed"
-        return dict(environment=ENV, seed=seed, steps=steps, reward=total,
-                    outcome=outcome, fps=env.metadata["render_fps"], frames=frames)
+        yield dict(environment=ENV, seed=seed, steps=steps, reward=total,
+                    outcome=outcome, fps=env.metadata["render_fps"])
+
+
+def episode(seed, policy=None, render=False):
+    *frames, summary = trajectory(seed, policy, render)
+    return dict(summary, frames=frames)
 
 
 if __name__ == "__main__":

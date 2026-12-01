@@ -1,3 +1,4 @@
+import hashlib
 import threading
 import time
 from contextlib import closing
@@ -55,7 +56,8 @@ class TrainingJob:
                     path = store.root() / (run["id"] + ".zip")
                     model.save(path)
                     PPO.load(path, device="cpu")
-                    run.update(status="completed", checkpoint=path.name, bytes=path.stat().st_size)
+                    run.update(status="completed", checkpoint=path.name, bytes=path.stat().st_size,
+                               sha256=hashlib.sha256(path.read_bytes()).hexdigest())
         except Exception as exc:
             run.update(status="failed", error=str(exc))
         finally:

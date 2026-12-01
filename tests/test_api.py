@@ -27,3 +27,19 @@ def test_lab_workflow(tmp_path, monkeypatch):
         api.post("/api/stop")
         job.thread.join(60)
         assert next(r for r in api.get("/api/runs").json() if r["id"]==second)["status"]=="stopped"
+
+
+def test_live_stream_matches_saved_replay(tmp_path, monkeypatch):
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api, api.websocket_connect("/api/live") as ws:
+        ws.send_json({"seed": 4})
+        frames = []
+        while True:
+            message = ws.receive_json()
+            if "completed" in message:
+                break
+            frames.append(message["frame"])
+            ws.send_text("next")
+        run = message["completed"]
+        assert frames[-1]["reward"] == run["reward"]
+        assert api.get("/api/replay/"+run["id"]).json() == frames
