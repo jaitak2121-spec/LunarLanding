@@ -20,6 +20,8 @@ export type Frame = {
 };
 export type Run = {
   id: string;
+  environment?: string;
+  landings?: number;
   created: string;
   kind: string;
   algorithm: string;

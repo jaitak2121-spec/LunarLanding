@@ -42,3 +42,5 @@ uv run --locked --extra reports python -m lunar.report examples/experiment-recor
 ```
 
 Replace the input with the JSON file downloaded from the Research center or one of the bundled budget studies. Each marker represents one evaluation episode. The legend identifies its run and the horizontal axis identifies its seed.
+
+Use **3D Moon laboratory** to load the MuJoCo test range. The locked Python environment includes MuJoCo. The browser needs WebGL for the 3D viewport. The bundled PPO actor works from a fresh checkout. Click **Fly 3D episode** to generate and save a trajectory, then use **Saved 3D replay** to load it again. The same page offers local retraining and evaluation.

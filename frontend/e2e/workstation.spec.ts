@@ -224,3 +224,63 @@ test("the showcase plays all three recorded outcomes in 3D without training", as
   const after: Run[] = await (await request.get("/api/runs")).json();
   expect(after).toEqual(before);
 });
+
+test("renders, evaluates and reloads a true 3D physics flight", async ({
+  page,
+  request,
+}, testInfo) => {
+  const terrain = await (await request.get("/api/moon/scene")).json();
+  expect(terrain.published).toBeTruthy();
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "3D Moon laboratory", exact: true })
+    .click();
+  await expect(
+    page.getByRole("combobox", { name: "Flight policy" }),
+  ).toHaveValue("published");
+  const result = page.waitForResponse(
+    (r) => r.url().endsWith("/api/moon/simulate") && r.ok(),
+  );
+  await page
+    .getByRole("button", { name: "Fly 3D episode", exact: true })
+    .click();
+  const flight = await (await result).json();
+  await expect(
+    page.getByRole("img", { name: /3D physics lander at step/ }),
+  ).toBeVisible();
+  await page.getByRole("slider", { name: "3D flight timeline" }).press("End");
+  await expect(
+    page.getByRole("img", {
+      name: "3D physics lander at step " + flight.steps,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".moon-metrics")).toContainText("Landed");
+  expect(
+    flight.frames.some(
+      (f: { position: number[] }) =>
+        f.position[1] !== flight.frames[0].position[1],
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("moon-landing.png"),
+    fullPage: true,
+  });
+  await page.reload();
+  await page
+    .getByRole("button", { name: "3D Moon laboratory", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Saved 3D replay" })
+    .selectOption(flight.id);
+  await expect(
+    page.getByRole("img", { name: /3D physics lander at step/ }),
+  ).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Evaluation episodes" }).fill("2");
+  await page
+    .getByRole("button", { name: "Evaluate 3D policy", exact: true })
+    .click();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Published 3D PPO" }),
+  ).toBeVisible();
+});

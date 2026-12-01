@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from stable_baselines3 import PPO
 
 from . import store
+from .simulation import ENV
 
 
 def save_weights(model, run):
@@ -45,12 +46,14 @@ def available(run):
         return False
 
 
-def policy(identifier):
+def policy(identifier, environment=ENV):
     if identifier is None:
         return None
     record = next((r for r in store.records() if r["id"] == str(identifier)), {})
     if not available(record):
         raise HTTPException(404, "Checkpoint missing or damaged. Restore a backup or select another model.")
+    if record.get("environment") != environment:
+        raise HTTPException(422, "Choose a checkpoint trained for this benchmark.")
     try:
         agent = PPO.load(store.root() / record["checkpoint"], device="cpu")
     except Exception as exc:

@@ -9,3 +9,7 @@ The live viewport samples every fourth physics step and the terminal step. Faile
 The service is intended for a trusted local user with one server process. Resource limits cover training interactions, simultaneous training jobs and evaluation size. Replay files accumulate on disk. Keep the service bound to loopback. Training performance and bitwise reproducibility can vary with the software and hardware platform.
 
 A confidence interval over episodes from a single checkpoint conditions on that checkpoint. The published budget comparison covers 12 evaluation seeds and a single training seed at the two larger budgets. One successful landing demonstrates a trajectory. Estimating a success rate would require a separate outcome analysis over multiple episodes.
+
+## 3D benchmark
+
+MoonLander3D uses a scaled rigid body, synthetic crater terrain, constant lunar gravity and simplified thrust and attitude actuators. It represents a short terminal approach above a prepared landing circle. It omits fuel mass changes, terrain uncertainty, sensor noise, plume interaction and orbital descent. A landing is classified at first safe contact. The metric measures approach quality in this test range and does not measure post-touchdown settling. Returns from this benchmark use a different reward scale from LunarLander-v3.

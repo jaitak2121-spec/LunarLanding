@@ -1,0 +1,656 @@
+{
+  "training": {
+    "id": "9d778229-e79f-488d-ba21-5018ae676892",
+    "steps": 65536,
+    "seconds": 18.935224541000935,
+    "config": {
+      "steps": 131072,
+      "seed": 11,
+      "policy": "ActorCriticPolicy",
+      "device": "cpu",
+      "rollout_steps": 256,
+      "batch_size": 64,
+      "epochs": 10,
+      "learning_rate": 0.00015,
+      "log_std_init": -0.85,
+      "gamma": 0.99,
+      "gae_lambda": 0.95,
+      "clip_range": 0.2,
+      "entropy_coefficient": 0.0,
+      "value_coefficient": 0.5,
+      "demonstration_steps": 8791
+    },
+    "versions": {
+      "gymnasium": "1.3.0",
+      "stable-baselines3": "2.9.2",
+      "torch": "2.15.0",
+      "numpy": "2.4.6",
+      "mujoco": "3.17.0"
+    },
+    "sha256": "50f901760e5807a49980214e9fcba680ee0c56e8c7490a72b3bf6c91691283b0",
+    "environment_sha256": "2d3a8da2c9af9fa236692310cf6f543bdb9fdcf3daaab9b193f3d86457762f36"
+  },
+  "first_seed": 3000,
+  "count": 50,
+  "demo": {
+    "environment": "MoonLander3D-v1",
+    "seed": 3000,
+    "steps": 51,
+    "reward": 37.38449457969156,
+    "outcome": "Landed",
+    "fps": 20,
+    "frames": []
+  },
+  "ppo": {
+    "mean": 31.074448373242074,
+    "landings": 46,
+    "episodes": [
+      {
+        "seed": 3000,
+        "reward": 37.38449457969156,
+        "outcome": "Landed",
+        "steps": 51
+      },
+      {
+        "seed": 3001,
+        "reward": 35.36235098886298,
+        "outcome": "Landed",
+        "steps": 69
+      },
+      {
+        "seed": 3002,
+        "reward": 37.435682035730075,
+        "outcome": "Landed",
+        "steps": 52
+      },
+      {
+        "seed": 3003,
+        "reward": 38.24442536247547,
+        "outcome": "Landed",
+        "steps": 58
+      },
+      {
+        "seed": 3004,
+        "reward": 35.14423573875323,
+        "outcome": "Landed",
+        "steps": 61
+      },
+      {
+        "seed": 3005,
+        "reward": 38.30252690700387,
+        "outcome": "Landed",
+        "steps": 54
+      },
+      {
+        "seed": 3006,
+        "reward": 39.1979198656331,
+        "outcome": "Landed",
+        "steps": 58
+      },
+      {
+        "seed": 3007,
+        "reward": 36.60814782828633,
+        "outcome": "Landed",
+        "steps": 73
+      },
+      {
+        "seed": 3008,
+        "reward": -31.193556829946242,
+        "outcome": "Failed",
+        "steps": 38
+      },
+      {
+        "seed": 3009,
+        "reward": 35.384653167132434,
+        "outcome": "Landed",
+        "steps": 56
+      },
+      {
+        "seed": 3010,
+        "reward": 37.327879582273034,
+        "outcome": "Landed",
+        "steps": 69
+      },
+      {
+        "seed": 3011,
+        "reward": 32.68258132344109,
+        "outcome": "Landed",
+        "steps": 63
+      },
+      {
+        "seed": 3012,
+        "reward": 36.49318424310692,
+        "outcome": "Landed",
+        "steps": 44
+      },
+      {
+        "seed": 3013,
+        "reward": 37.603925810832585,
+        "outcome": "Landed",
+        "steps": 63
+      },
+      {
+        "seed": 3014,
+        "reward": 36.75767734543783,
+        "outcome": "Landed",
+        "steps": 49
+      },
+      {
+        "seed": 3015,
+        "reward": 38.11962721144127,
+        "outcome": "Landed",
+        "steps": 68
+      },
+      {
+        "seed": 3016,
+        "reward": 35.25610140143318,
+        "outcome": "Landed",
+        "steps": 71
+      },
+      {
+        "seed": 3017,
+        "reward": 35.233204117715665,
+        "outcome": "Landed",
+        "steps": 59
+      },
+      {
+        "seed": 3018,
+        "reward": 36.23201669970635,
+        "outcome": "Landed",
+        "steps": 41
+      },
+      {
+        "seed": 3019,
+        "reward": 36.52375355495198,
+        "outcome": "Landed",
+        "steps": 59
+      },
+      {
+        "seed": 3020,
+        "reward": -32.2790135870173,
+        "outcome": "Failed",
+        "steps": 64
+      },
+      {
+        "seed": 3021,
+        "reward": 36.96484637353797,
+        "outcome": "Landed",
+        "steps": 59
+      },
+      {
+        "seed": 3022,
+        "reward": 38.01684443625868,
+        "outcome": "Landed",
+        "steps": 52
+      },
+      {
+        "seed": 3023,
+        "reward": 36.04342575758191,
+        "outcome": "Landed",
+        "steps": 49
+      },
+      {
+        "seed": 3024,
+        "reward": 37.05189169236588,
+        "outcome": "Landed",
+        "steps": 57
+      },
+      {
+        "seed": 3025,
+        "reward": 31.752160872691597,
+        "outcome": "Landed",
+        "steps": 58
+      },
+      {
+        "seed": 3026,
+        "reward": 34.44283166550229,
+        "outcome": "Landed",
+        "steps": 66
+      },
+      {
+        "seed": 3027,
+        "reward": 38.21895799991336,
+        "outcome": "Landed",
+        "steps": 76
+      },
+      {
+        "seed": 3028,
+        "reward": 36.2902284535905,
+        "outcome": "Landed",
+        "steps": 58
+      },
+      {
+        "seed": 3029,
+        "reward": -30.142392620427007,
+        "outcome": "Failed",
+        "steps": 34
+      },
+      {
+        "seed": 3030,
+        "reward": 36.858058512329706,
+        "outcome": "Landed",
+        "steps": 48
+      },
+      {
+        "seed": 3031,
+        "reward": 37.986614896789405,
+        "outcome": "Landed",
+        "steps": 68
+      },
+      {
+        "seed": 3032,
+        "reward": 36.85538370388833,
+        "outcome": "Landed",
+        "steps": 38
+      },
+      {
+        "seed": 3033,
+        "reward": 36.26241529918651,
+        "outcome": "Landed",
+        "steps": 54
+      },
+      {
+        "seed": 3034,
+        "reward": 36.89582506818795,
+        "outcome": "Landed",
+        "steps": 71
+      },
+      {
+        "seed": 3035,
+        "reward": 37.76116421405239,
+        "outcome": "Landed",
+        "steps": 75
+      },
+      {
+        "seed": 3036,
+        "reward": 37.33728321297698,
+        "outcome": "Landed",
+        "steps": 61
+      },
+      {
+        "seed": 3037,
+        "reward": 36.42447319149852,
+        "outcome": "Landed",
+        "steps": 59
+      },
+      {
+        "seed": 3038,
+        "reward": 33.735079315769134,
+        "outcome": "Landed",
+        "steps": 55
+      },
+      {
+        "seed": 3039,
+        "reward": 38.650495577379544,
+        "outcome": "Landed",
+        "steps": 59
+      },
+      {
+        "seed": 3040,
+        "reward": 35.556788972265196,
+        "outcome": "Landed",
+        "steps": 56
+      },
+      {
+        "seed": 3041,
+        "reward": 37.075899153848475,
+        "outcome": "Landed",
+        "steps": 50
+      },
+      {
+        "seed": 3042,
+        "reward": 39.534258654725285,
+        "outcome": "Landed",
+        "steps": 62
+      },
+      {
+        "seed": 3043,
+        "reward": 35.73845457496707,
+        "outcome": "Landed",
+        "steps": 43
+      },
+      {
+        "seed": 3044,
+        "reward": -30.97646242902588,
+        "outcome": "Failed",
+        "steps": 51
+      },
+      {
+        "seed": 3045,
+        "reward": 34.5495481824831,
+        "outcome": "Landed",
+        "steps": 53
+      },
+      {
+        "seed": 3046,
+        "reward": 35.21249639752343,
+        "outcome": "Landed",
+        "steps": 73
+      },
+      {
+        "seed": 3047,
+        "reward": 36.40798452317802,
+        "outcome": "Landed",
+        "steps": 38
+      },
+      {
+        "seed": 3048,
+        "reward": 35.89106435879016,
+        "outcome": "Landed",
+        "steps": 80
+      },
+      {
+        "seed": 3049,
+        "reward": 35.50498130332988,
+        "outcome": "Landed",
+        "steps": 70
+      }
+    ]
+  },
+  "random": {
+    "mean": -61.31604382066115,
+    "landings": 0,
+    "episodes": [
+      {
+        "seed": 3000,
+        "reward": -48.251042774992584,
+        "outcome": "Failed",
+        "steps": 77
+      },
+      {
+        "seed": 3001,
+        "reward": -61.085813643810354,
+        "outcome": "Failed",
+        "steps": 70
+      },
+      {
+        "seed": 3002,
+        "reward": -34.5455477046462,
+        "outcome": "Failed",
+        "steps": 57
+      },
+      {
+        "seed": 3003,
+        "reward": -55.71326895948137,
+        "outcome": "Failed",
+        "steps": 71
+      },
+      {
+        "seed": 3004,
+        "reward": -67.339494637638,
+        "outcome": "Failed",
+        "steps": 76
+      },
+      {
+        "seed": 3005,
+        "reward": -64.53666037140815,
+        "outcome": "Failed",
+        "steps": 88
+      },
+      {
+        "seed": 3006,
+        "reward": -69.14974233572411,
+        "outcome": "Failed",
+        "steps": 115
+      },
+      {
+        "seed": 3007,
+        "reward": -62.75165517430811,
+        "outcome": "Failed",
+        "steps": 73
+      },
+      {
+        "seed": 3008,
+        "reward": -60.1372440087369,
+        "outcome": "Failed",
+        "steps": 54
+      },
+      {
+        "seed": 3009,
+        "reward": -71.3162649886094,
+        "outcome": "Failed",
+        "steps": 133
+      },
+      {
+        "seed": 3010,
+        "reward": -105.68732786820836,
+        "outcome": "Failed",
+        "steps": 183
+      },
+      {
+        "seed": 3011,
+        "reward": -76.38779945426747,
+        "outcome": "Failed",
+        "steps": 97
+      },
+      {
+        "seed": 3012,
+        "reward": -79.03372583670483,
+        "outcome": "Failed",
+        "steps": 97
+      },
+      {
+        "seed": 3013,
+        "reward": -51.824948271900126,
+        "outcome": "Failed",
+        "steps": 84
+      },
+      {
+        "seed": 3014,
+        "reward": -68.83432740757323,
+        "outcome": "Failed",
+        "steps": 87
+      },
+      {
+        "seed": 3015,
+        "reward": -31.68594403010229,
+        "outcome": "Failed",
+        "steps": 74
+      },
+      {
+        "seed": 3016,
+        "reward": -68.30498228295447,
+        "outcome": "Failed",
+        "steps": 72
+      },
+      {
+        "seed": 3017,
+        "reward": -73.85518497149194,
+        "outcome": "Failed",
+        "steps": 93
+      },
+      {
+        "seed": 3018,
+        "reward": -59.99024878471616,
+        "outcome": "Failed",
+        "steps": 70
+      },
+      {
+        "seed": 3019,
+        "reward": -47.43789065378367,
+        "outcome": "Failed",
+        "steps": 115
+      },
+      {
+        "seed": 3020,
+        "reward": -66.46216521026659,
+        "outcome": "Failed",
+        "steps": 62
+      },
+      {
+        "seed": 3021,
+        "reward": -58.409986800940445,
+        "outcome": "Failed",
+        "steps": 82
+      },
+      {
+        "seed": 3022,
+        "reward": -73.83484801045014,
+        "outcome": "Failed",
+        "steps": 98
+      },
+      {
+        "seed": 3023,
+        "reward": -64.45395212151601,
+        "outcome": "Failed",
+        "steps": 71
+      },
+      {
+        "seed": 3024,
+        "reward": -58.476591396934964,
+        "outcome": "Failed",
+        "steps": 89
+      },
+      {
+        "seed": 3025,
+        "reward": -63.595372307247516,
+        "outcome": "Failed",
+        "steps": 66
+      },
+      {
+        "seed": 3026,
+        "reward": -62.16680823977866,
+        "outcome": "Failed",
+        "steps": 133
+      },
+      {
+        "seed": 3027,
+        "reward": -48.61114378946253,
+        "outcome": "Failed",
+        "steps": 65
+      },
+      {
+        "seed": 3028,
+        "reward": -67.73279735725961,
+        "outcome": "Failed",
+        "steps": 85
+      },
+      {
+        "seed": 3029,
+        "reward": -50.22424058589679,
+        "outcome": "Failed",
+        "steps": 67
+      },
+      {
+        "seed": 3030,
+        "reward": -68.84477621512974,
+        "outcome": "Failed",
+        "steps": 87
+      },
+      {
+        "seed": 3031,
+        "reward": -65.82925511102152,
+        "outcome": "Failed",
+        "steps": 96
+      },
+      {
+        "seed": 3032,
+        "reward": -65.391144636438,
+        "outcome": "Failed",
+        "steps": 79
+      },
+      {
+        "seed": 3033,
+        "reward": -58.96473634168786,
+        "outcome": "Failed",
+        "steps": 94
+      },
+      {
+        "seed": 3034,
+        "reward": -61.94992436701209,
+        "outcome": "Failed",
+        "steps": 74
+      },
+      {
+        "seed": 3035,
+        "reward": -49.5594243163483,
+        "outcome": "Failed",
+        "steps": 73
+      },
+      {
+        "seed": 3036,
+        "reward": -64.51115020584652,
+        "outcome": "Failed",
+        "steps": 84
+      },
+      {
+        "seed": 3037,
+        "reward": -57.2653153333252,
+        "outcome": "Failed",
+        "steps": 66
+      },
+      {
+        "seed": 3038,
+        "reward": -62.21313692430415,
+        "outcome": "Failed",
+        "steps": 82
+      },
+      {
+        "seed": 3039,
+        "reward": -57.29836480748223,
+        "outcome": "Failed",
+        "steps": 78
+      },
+      {
+        "seed": 3040,
+        "reward": -63.89831098517065,
+        "outcome": "Failed",
+        "steps": 70
+      },
+      {
+        "seed": 3041,
+        "reward": -71.59283086466824,
+        "outcome": "Failed",
+        "steps": 87
+      },
+      {
+        "seed": 3042,
+        "reward": -54.88394205561849,
+        "outcome": "Failed",
+        "steps": 72
+      },
+      {
+        "seed": 3043,
+        "reward": -70.29302249382425,
+        "outcome": "Failed",
+        "steps": 76
+      },
+      {
+        "seed": 3044,
+        "reward": -66.89381968560362,
+        "outcome": "Failed",
+        "steps": 76
+      },
+      {
+        "seed": 3045,
+        "reward": -46.058847899551054,
+        "outcome": "Failed",
+        "steps": 86
+      },
+      {
+        "seed": 3046,
+        "reward": -75.0432224593074,
+        "outcome": "Failed",
+        "steps": 131
+      },
+      {
+        "seed": 3047,
+        "reward": -38.01509138284025,
+        "outcome": "Failed",
+        "steps": 52
+      },
+      {
+        "seed": 3048,
+        "reward": -33.48853707103293,
+        "outcome": "Failed",
+        "steps": 63
+      },
+      {
+        "seed": 3049,
+        "reward": -61.97031789603422,
+        "outcome": "Failed",
+        "steps": 66
+      }
+    ]
+  }
+}

@@ -393,3 +393,43 @@ pre {
   font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
 }
+
+.moon-viewport {
+  position: relative;
+  height: clamp(280px, 51vh, 560px);
+  background: #03070e;
+  border: 1px solid #314158;
+  margin: 12px 0;
+}
+.moon-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.moon-overlay {
+  position: absolute;
+  bottom: 12px;
+  inset-inline: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.moon-overlay span {
+  background: #101926;
+  padding: 4px 7px;
+}
+.moon-metrics > div {
+  min-width: 140px;
+}
+.moon-timeline {
+  flex: 1;
+  min-width: 160px;
+}
+.moon-timeline input {
+  width: 100%;
+  max-width: none;
+}

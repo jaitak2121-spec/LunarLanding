@@ -1,13 +1,8 @@
-import React, {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Orbit,
+  Moon,
   LayoutDashboard,
   ScanLine,
   Activity,
@@ -38,7 +33,7 @@ import { Button } from "./components/ui/button";
 import { TrainingDetails } from "./TrainingDetails";
 import "./style.css";
 
-const LanderScene = lazy(() => import("./LanderScene"));
+import MoonLab, { MOON } from "./MoonLab";
 
 const pages = [
   "Dashboard",
@@ -48,6 +43,7 @@ const pages = [
   "Model library",
   "Research center",
   "Learning center",
+  "3D Moon laboratory",
 ];
 const icons = [
   LayoutDashboard,
@@ -57,6 +53,7 @@ const icons = [
   Boxes,
   BookOpen,
   GraduationCap,
+  Moon,
 ];
 const glossary: Record<string, string> = {
   Agent:
@@ -129,7 +126,12 @@ function History({ runs }: { runs: Run[] }) {
   );
 }
 function App() {
-  const [page, P] = useState(0),
+  const [page, P] = useState(() =>
+      typeof location !== "undefined" &&
+      new URLSearchParams(location.search).get("lab") === "moon"
+        ? pages.indexOf("3D Moon laboratory")
+        : 0,
+    ),
     [runs, R] = useState<Run[]>([]),
     [err, E] = useState(""),
     [online, O] = useState(false),
@@ -234,15 +236,16 @@ function App() {
       B(false);
     }
   }
-  const models = runs.filter((r) => r.checkpoint),
-    trainings = runs.filter((r) => r.kind === "training"),
-    evaluations = runs.filter((r) => r.kind === "evaluation"),
-    replays = runs.filter((r) => r.kind === "simulation");
+  const planar = runs.filter((r) => r.environment !== MOON);
+  const models = planar.filter((r) => r.checkpoint),
+    trainings = planar.filter((r) => r.kind === "training"),
+    evaluations = planar.filter((r) => r.kind === "evaluation"),
+    replays = planar.filter((r) => r.kind === "simulation");
   const [trainingId, selectTraining] = useState("");
   const train = trainings.find((r) => r.id === trainingId) ?? trainings[0],
     frame = frames[index],
     cfg = { seed, model: model || null };
-  const active = trainings.some((r) => r.status === "running");
+  const active = runs.some((r) => r.status === "running");
   const setup = (
     <>
       <label>
@@ -464,6 +467,16 @@ function App() {
                 ["Latest evaluation mean", display(evaluations[0]?.mean)],
               ]}
             />
+            <section>
+              <header>
+                <h2>3D Moon laboratory</h2>
+                <Button onClick={() => P(7)}>Open 3D Moon laboratory</Button>
+              </header>
+              <p>
+                Fly a learned policy on a six-degree-of-freedom MuJoCo test
+                range.
+              </p>
+            </section>
             <Showcase
               examples={examples}
               play={playRecording}
@@ -736,7 +749,7 @@ function App() {
             </section>
           </>
         )}
-        {page === 3 && <Comparison runs={runs} />}
+        {page === 3 && <Comparison runs={planar} />}
         {page === 4 && (
           <section>
             <h2>Saved checkpoints</h2>
@@ -859,6 +872,7 @@ function App() {
             </section>
           </>
         )}
+        {page === 7 && <MoonLab runs={runs} online={online} />}
         {page === 6 && (
           <>
             <section>

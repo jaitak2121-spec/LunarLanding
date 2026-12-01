@@ -49,7 +49,7 @@ def records():
         return sorted(result, key=lambda r: r["created"], reverse=True)
 
 
-def create(kind, algorithm, config):
+def create(kind, algorithm, config, environment=ENV):
     try:
         result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent,
                                 capture_output=True, text=True)
@@ -57,7 +57,7 @@ def create(kind, algorithm, config):
     except OSError:
         revision = None
     return dict(id=str(uuid4()), created=datetime.now(timezone.utc).isoformat(),
-                kind=kind, algorithm=algorithm, config=config, environment=ENV,
+                kind=kind, algorithm=algorithm, config=config, environment=environment,
                 revision=revision, hardware=platform.platform(),
-                versions={p: version(p) for p in ("gymnasium","stable-baselines3","torch","numpy","box2d")},
+                versions={p: version(p) for p in ("gymnasium","stable-baselines3","torch","numpy", "box2d" if environment == ENV else "mujoco")},
                 status="running")

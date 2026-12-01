@@ -1,10 +1,16 @@
 # LunarLand AI
 
-How much does a longer training run help a lunar lander? LunarLand AI is a local reinforcement learning workstation for training a policy, watching its decisions, and measuring how it performs on the same starting conditions as a random agent.
+LunarLand AI is a reinforcement learning workstation for training a lunar lander and evaluating it on reproducible approaches. It includes a six-degree-of-freedom MuJoCo simulation and the discrete Gymnasium LunarLander benchmark.
 
-![LunarLand AI simulation laboratory with a 3D lander, playback controls and recorded observations](examples/workstation.png)
+![A PPO-controlled lander at touchdown in the 3D Moon laboratory](examples/moon-landing.png)
 
 [Run the workstation](#run-locally) · [Try the demo](#try-the-demo) · [Read the experiment](EXPERIMENTS.md) · [Explore the architecture](ARCHITECTURE.md)
+
+## Fly the 3D Moon benchmark
+
+Open **3D Moon laboratory → Fly 3D episode**. The published policy and seed 3000 are selected by default. This run starts above a procedural cratered surface and saves a 3D replay after simulation. Drag the view to orbit, scrub the flight timeline, or replay the descent. You can also train or evaluate your own checkpoints from the same page.
+
+The 3D test range integrates a free rigid body under 1.625 m/s² gravity with four foot contacts. The actor was initialized from 8,791 simulated demonstration steps and then refined by PPO. The selected checkpoint, after 65,536 PPO interactions, landed in **46 of 50** held-out episodes. The random baseline landed in **0 of 50** on the same seeds. This is a controlled first-contact landing metric. [Measured 3D results](examples/moon-3d-study.json) · [Physics implementation](lunar/moon.py) · [3D limitations](LIMITATIONS.md#3d-benchmark)
 
 ## What you can do
 
@@ -12,7 +18,7 @@ How much does a longer training run help a lunar lander? LunarLand AI is a local
 - **Train and inspect a policy.** Start or stop a CPU training job, follow episode returns and their rolling mean, and run a simulation with a validated intermediate or final checkpoint.
 - **Test whether it learned.** Compare saved policies against the random baseline on matched evaluation seeds. Inspect per-seed returns, reward distributions, training time and checkpoint size. Export the records as JSON or CSV.
 
-## One measured result
+## Planar benchmark results
 
 Three PPO policies initialized with training seed **11** were trained from scratch at different budgets. Each was evaluated on the same 12 environment seeds, **1000–1011**. Higher mean episode return is better.
 
@@ -87,5 +93,6 @@ The application runs on a developer workstation with one backend process and one
 
 **LunarLand AI** | Python, PyTorch, FastAPI, React, TypeScript, Three.js
 
-- Integrated PPO training, checkpoint validation and seeded evaluation with a browser workstation that streams and replays Gymnasium LunarLander episodes.
+- Built a six-degree-of-freedom MuJoCo landing benchmark and a Three.js workstation with seeded simulation, checkpoints, replay, and evaluation.
+- Trained a demonstration-initialized PPO policy that landed on 46 of 50 held-out seeds versus 0 of 50 for random actions.
 - Compared three training budgets on 12 matched evaluation seeds. The 524,288-interaction policy averaged 70.34 return points against −237.89 for random actions.

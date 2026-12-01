@@ -6,14 +6,20 @@ import numpy as np
 
 from . import store
 from .models import policy
-from .simulation import episode
+from .simulation import ENV, episode
+from .moon import MOON, moon_episode
 
 
-def run_evaluation(config):
-    agent = policy(config["model"])
-    run = store.create("evaluation", "PPO" if agent else "Random", config)
+def run_evaluation(config, environment=ENV, resolve=policy):
+    agent = resolve(config["model"])
+    run = store.create("evaluation", "PPO" if agent else "Random", config, environment)
     started = monotonic()
-    scores = [episode(config["seed"] + offset, agent)["reward"] for offset in range(config["count"])]
+    play = moon_episode if environment == MOON else episode
+    episodes = [play(config["seed"] + offset, agent) for offset in range(config["count"])]
+    scores = [result["reward"] for result in episodes]
+    if environment == MOON:
+        run["outcomes"] = [result["outcome"] for result in episodes]
+        run["landings"] = run["outcomes"].count("Landed")
     run.update(status="completed", scores=scores, mean=statistics.mean(scores),
                sd=statistics.stdev(scores) if len(scores) > 1 else None,
                seconds=monotonic() - started)
