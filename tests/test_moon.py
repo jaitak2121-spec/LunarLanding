@@ -26,7 +26,7 @@ def test_moon_dynamics_use_three_axes_and_body_rotation():
 def test_moon_contacts_distinguish_safe_and_hard_touchdown():
     import mujoco
 
-    for speed, expected in [(-.25, "Landed"), (-1.5, "Failed")]:
+    for speed, expected in [(-.25, "Landed"), (-1.5, "Crash landing")]:
         with closing(MoonLander()) as env:
             env.reset(seed=15)
             env.data.qpos[:] = [0, 0, .405, 1, 0, 0, 0]
@@ -37,6 +37,8 @@ def test_moon_contacts_distinguish_safe_and_hard_touchdown():
                 if ended:
                     break
             assert ended and info["outcome"] == expected
+            assert info["contact"]["vertical_speed"] < 0
+            assert (info["contact"]["reason"] is None) == (expected == "Landed")
 
 
 def test_moon_api_training_evaluation_and_replay(tmp_path, monkeypatch):
@@ -48,6 +50,7 @@ def test_moon_api_training_evaluation_and_replay(tmp_path, monkeypatch):
         assert response.status_code == 200
         flight = response.json()
         assert flight["environment"] == MOON
+        assert flight["outcome"] == "Crash landing" and flight["contact"]["horizontal_speed"] > .55
         assert flight["steps"] == moon_episode(42)["steps"]
         assert api.get("/api/moon/replay/" + flight["id"]).json() == flight["frames"]
         assert len(flight["frames"][0]["rotation"]) == 4

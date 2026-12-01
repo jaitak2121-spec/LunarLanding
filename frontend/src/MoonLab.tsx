@@ -79,6 +79,16 @@ export default function MoonLab({
     setIndex(0);
     setPlaying(true);
   }
+  function fly(flightSeed: number, identifier: string | null) {
+    void act(async () =>
+      play(
+        await request("moon/simulate", { seed: flightSeed, model: identifier }),
+      ),
+    );
+  }
+
+  const crash = last && flight?.outcome === "Crash landing";
+  const terminalContact = last ? flight?.contact : null;
 
   return (
     <>
@@ -95,7 +105,11 @@ export default function MoonLab({
         </header>
         {terrain && (
           <Suspense fallback={<p>Loading 3D renderer…</p>}>
-            <MoonScene terrain={terrain} frame={frame} />
+            <MoonScene
+              terrain={terrain}
+              frame={frame}
+              impact={crash ? terminalContact?.point : undefined}
+            />
           </Suspense>
         )}
         <div className="controls">
@@ -127,18 +141,19 @@ export default function MoonLab({
           </label>
           <Button
             disabled={!online || !terrain || busy}
-            onClick={() =>
-              void act(async () =>
-                play(
-                  await request("moon/simulate", {
-                    seed,
-                    model: model || null,
-                  }),
-                ),
-              )
-            }
+            onClick={() => fly(seed, model || null)}
           >
             Fly 3D episode
+          </Button>
+          <Button
+            disabled={!online || !terrain || busy}
+            onClick={() => {
+              select("");
+              setSeed(42);
+              fly(42, null);
+            }}
+          >
+            Show crash landing
           </Button>
           <label>
             Saved 3D replay
@@ -236,6 +251,13 @@ export default function MoonLab({
             </div>
           ))}
         </div>
+        {terminalContact?.reason && (
+          <p role="status" className={crash ? "moon-impact" : undefined}>
+            {terminalContact.reason} Contact speed was{" "}
+            {display(terminalContact.horizontal_speed)} m/s horizontally and{" "}
+            {display(Math.abs(terminalContact.vertical_speed))} m/s vertically.
+          </p>
+        )}
       </section>
       <section>
         <h2>Train the 3D policy</h2>

@@ -196,6 +196,13 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   glow.castShadow = false;
   glow.visible = false;
 
+  const impactMarker = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.19, 36),
+    new THREE.MeshBasicMaterial({ color: 0xff875c, depthTest: false }),
+  );
+  impactMarker.visible = false;
+  scene.add(impactMarker);
+
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
   const observer = new ResizeObserver(() => {
@@ -208,7 +215,9 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   });
   observer.observe(canvas);
   return {
-    pose(frame?: MoonFrame) {
+    pose(frame?: MoonFrame, impact?: MoonFrame["position"]) {
+      impactMarker.visible = !!impact;
+      if (impact) impactMarker.position.set(...impact);
       lander.visible = !!frame;
       if (frame) {
         lander.position.set(...frame.position);
@@ -240,9 +249,11 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
 export default function MoonScene({
   terrain,
   frame,
+  impact,
 }: {
   terrain: MoonTerrain;
   frame?: MoonFrame;
+  impact?: MoonFrame["position"];
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createScene> | undefined>(undefined);
@@ -266,7 +277,7 @@ export default function MoonScene({
       stage.current = undefined;
     };
   }, [terrain]);
-  useEffect(() => stage.current?.pose(frame), [frame, terrain]);
+  useEffect(() => stage.current?.pose(frame, impact), [frame, impact, terrain]);
   return (
     <div className="moon-viewport">
       <canvas

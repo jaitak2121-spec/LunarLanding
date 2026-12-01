@@ -44,6 +44,12 @@ export type Run = {
   frames?: Frame[];
   fps?: number;
   outcome?: string;
+  contact?: {
+    point: [number, number, number];
+    vertical_speed: number;
+    horizontal_speed: number;
+    reason: string | null;
+  } | null;
   error?: string;
 };
 export async function request<T>(

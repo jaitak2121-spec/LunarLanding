@@ -433,3 +433,9 @@ pre {
   width: 100%;
   max-width: none;
 }
+
+.moon-impact {
+  color: #ffc1a9;
+  border-left: 2px solid #ff875c;
+  padding-left: 10px;
+}

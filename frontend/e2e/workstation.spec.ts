@@ -284,3 +284,31 @@ test("renders, evaluates and reloads a true 3D physics flight", async ({
     page.getByRole("row").filter({ hasText: "Published 3D PPO" }),
   ).toBeVisible();
 });
+
+test("shows a simulated terrain impact and saves it for replay", async ({
+  page,
+}) => {
+  await page.goto("/?lab=moon");
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith("/api/moon/simulate") && r.ok(),
+  );
+  await page
+    .getByRole("button", { name: "Show crash landing", exact: true })
+    .click();
+  const flight = await (await response).json();
+  expect(flight.outcome).toBe("Crash landing");
+  await page.getByRole("slider", { name: "3D flight timeline" }).press("End");
+  await expect(
+    page.getByRole("img", {
+      name: "3D physics lander at step " + flight.steps,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".moon-metrics")).toContainText("Crash landing");
+  await expect(
+    page.getByText(/outside its approach speed limits/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Saved 3D replay" }),
+  ).toHaveValue(flight.id);
+});

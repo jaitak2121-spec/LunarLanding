@@ -8,7 +8,7 @@ LunarLand AI is a reinforcement learning workstation for training a lunar lander
 
 ## Fly the 3D Moon benchmark
 
-Open **3D Moon laboratory → Fly 3D episode**. The published policy and seed 3000 are selected by default. This run starts above a procedural cratered surface and saves a 3D replay after simulation. Drag the view to orbit, scrub the flight timeline, or replay the descent. You can also train or evaluate your own checkpoints from the same page.
+Open **3D Moon laboratory → Fly 3D episode**. The published policy and seed 3000 are selected by default. This run starts above a procedural cratered surface and saves a 3D replay after simulation. Drag the view to orbit, scrub the flight timeline, or replay the descent. Choose **Show crash landing** to run and save a seeded random-policy impact. The viewport marks the measured contact point and reports the approach speed. The same page supports training and evaluation.
 
 The 3D test range integrates a free rigid body under 1.625 m/s² gravity with four foot contacts. The actor was initialized from 8,791 simulated demonstration steps and then refined by PPO. The selected checkpoint, after 65,536 PPO interactions, landed in **46 of 50** held-out episodes. The random baseline landed in **0 of 50** on the same seeds. This is a controlled first-contact landing metric. [Measured 3D results](examples/moon-3d-study.json) · [Physics implementation](lunar/moon.py) · [3D limitations](LIMITATIONS.md#3d-benchmark)
 

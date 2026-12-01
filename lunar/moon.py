@@ -91,6 +91,7 @@ class MoonLander(gym.Env):
         throttle, *moments = np.clip(action, -1, 1)
         thrust = self.mass * GRAVITY * (1 + throttle)
         outcome = None
+        contact_event = None
         for _ in range(DECIMATION):
             rotation = self.data.xmat[1].reshape((3, 3))
             self.data.xfrc_applied[1, :3] = rotation[:, 2] * thrust
@@ -103,11 +104,26 @@ class MoonLander(gym.Env):
             mujoco.mj_step(self.model, self.data)
             if self.data.ncon:
                 hull_hit = any(self.hull in contact.geom for contact in self.data.contact)
-                safe = (not hull_hit and np.linalg.norm(self.data.qpos[:2]) <= PAD - .45
-                        and np.linalg.norm(incoming[:2]) <= .55 and -.75 <= incoming[2] <= .15
-                        and self.data.xmat[1, 8] > .96
-                        and np.linalg.norm(self.data.qvel[3:]) < .65)
-                outcome = "Landed" if safe else "Failed"
+                contact = self.data.contact[0]
+                speed = float(np.linalg.norm(incoming[:2]))
+                if hull_hit:
+                    reason = "The hull struck the terrain."
+                    contact = next(c for c in self.data.contact if self.hull in c.geom)
+                elif speed > .55 or not -.75 <= incoming[2] <= .15:
+                    reason = "The lander hit the terrain outside its approach speed limits."
+                elif self.data.xmat[1, 8] <= .96 or np.linalg.norm(self.data.qvel[3:]) >= .65:
+                    reason = "The lander was tilted or rotating too quickly at contact."
+                else:
+                    reason = None
+                if reason:
+                    outcome = "Crash landing"
+                elif np.linalg.norm(self.data.qpos[:2]) > PAD - .45:
+                    outcome = "Off-pad touchdown"
+                    reason = "The lander touched down outside the pad safety margin."
+                else:
+                    outcome = "Landed"
+                contact_event = dict(point=contact.pos.tolist(), vertical_speed=float(incoming[2]),
+                                     horizontal_speed=speed, reason=reason)
                 break
         self.steps += 1
         if not outcome and (np.linalg.norm(self.data.qpos[:2]) > 3 or
@@ -126,6 +142,7 @@ class MoonLander(gym.Env):
         reward += 40 if outcome == "Landed" else -25 if terminated else -10 if truncated else 0
         return self.observe(), float(reward), terminated, truncated, {
             "outcome": outcome or ("Time limit" if truncated else None),
+            "contact": contact_event,
         }
 
     def frame(self):
@@ -147,4 +164,5 @@ def moon_episode(seed, policy=None, record=False):
                 frames.append(dict(env.frame(), reward=total, throttle=float(action[0])))
             if ended or timed_out:
                 return dict(environment=MOON, seed=seed, steps=env.steps, reward=total,
-                            outcome=info["outcome"], fps=env.metadata["render_fps"], frames=frames)
+                            outcome=info["outcome"], contact=info["contact"],
+                            fps=env.metadata["render_fps"], frames=frames)
