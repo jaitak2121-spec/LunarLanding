@@ -12,6 +12,7 @@ from gymnasium.error import Error as EnvironmentError
 from pydantic import BaseModel, Field
 from .evaluation import run_evaluation
 from .moon_api import router as moon_router
+from .polar_api import router as polar_router
 from .models import policy, available
 from .records import replay_frames
 from .replays import recover_geometry, router as showcase_router
@@ -35,6 +36,7 @@ async def lifespan(app):
 
 app = FastAPI(title="LunarLand AI", lifespan=lifespan)
 app.include_router(moon_router)
+app.include_router(polar_router)
 app.include_router(showcase_router)
 
 

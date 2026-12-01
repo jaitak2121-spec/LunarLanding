@@ -355,3 +355,53 @@ test("runs each scenario and recalculates the outcome for custom controls", asyn
   expect(custom.frames[0].position[2]).toBe(1.8);
   expect(custom.config.controls.throttle).toBe(0);
 });
+
+test("maps measured South Pole terrain and compares selectable UTC windows", async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.goto("/?lab=polar");
+  await expect(
+    page.getByRole("heading", { name: "South Pole planner", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByAltText("LOLA elevation hillshade of the lunar South Pole"),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Landing site" })
+    .selectOption("haworth");
+  await expect(
+    page.getByRole("heading", { name: "Haworth", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Map layer" }).selectOption("slope");
+  await expect(
+    page.getByAltText("LOLA-derived regional slope map"),
+  ).toBeVisible();
+  await page.getByLabel("From (UTC)", { exact: true }).fill("2026-12-06");
+  await page.getByLabel("Through (UTC)", { exact: true }).fill("2026-12-12");
+  await expect(page.getByText(/Inspect hour · 2026-12-06/)).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Terrain weight" }).fill("100");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Nobile Rim 1" }),
+  ).toBeVisible();
+  const exported = await request.get("/api/polar/haworth/hours.csv");
+  expect(exported.ok()).toBe(true);
+  expect((await exported.text()).trim().split("\n")).toHaveLength(745);
+  await page.getByLabel("From (UTC)", { exact: true }).fill("2026-12-01");
+  await page.getByLabel("Through (UTC)", { exact: true }).fill("2026-12-31");
+  await page.getByRole("spinbutton", { name: "Terrain weight" }).fill("40");
+  await page
+    .getByRole("combobox", { name: "Landing site" })
+    .selectOption("connecting");
+  await expect(page.getByText("318 h", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("polar-planner.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+});

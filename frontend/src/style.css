@@ -460,3 +460,95 @@ pre {
   gap: 10px;
   margin-top: 12px;
 }
+
+.polar-controls {
+  margin-bottom: 0;
+}
+.polar-controls .controls {
+  margin: 0;
+}
+.polar-controls input[type="date"] {
+  max-width: none;
+}
+.polar-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(235px, 1fr);
+  gap: 14px;
+}
+.polar-grid section {
+  min-width: 0;
+}
+.polar-map {
+  width: 100%;
+  position: relative;
+  aspect-ratio: 1;
+  background: #0c1420;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.polar-map img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.polar-map button {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  font-size: 0.75rem;
+  padding: 0;
+  border: 1px solid #e5edf5;
+  background: #172534;
+  color: white;
+}
+.polar-map button.joint-visible {
+  background: #206249;
+}
+.polar-map button[aria-pressed="true"] {
+  outline: 2px solid #ffca80;
+  outline-offset: 2px;
+  z-index: 1;
+}
+.polar-scale {
+  position: absolute;
+  bottom: 9px;
+  left: 12px;
+  border-bottom: 2px solid #f4f5f6;
+  color: #fafafa;
+  text-shadow: 0 1px 3px #000;
+  font-size: 0.75rem;
+}
+.polar-readout dl {
+  margin: 16px 0;
+}
+.polar-readout dl div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #304055;
+}
+.polar-readout dd {
+  margin: 0;
+  color: #a9e4ef;
+  white-space: nowrap;
+}
+.polar-time {
+  margin: 16px 0 8px;
+}
+.polar-time input {
+  width: 100%;
+  max-width: none;
+}
+.polar-planner tbody th {
+  white-space: nowrap;
+  text-align: left;
+}
+@media (max-width: 900px) {
+  .polar-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

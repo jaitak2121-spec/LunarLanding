@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   Orbit,
   Moon,
+  Map,
   LayoutDashboard,
   ScanLine,
   Activity,
@@ -34,6 +35,7 @@ import { TrainingDetails } from "./TrainingDetails";
 import "./style.css";
 
 import MoonLab, { MOON } from "./MoonLab";
+import PolarPlanner from "./PolarPlanner";
 
 const pages = [
   "Dashboard",
@@ -44,6 +46,7 @@ const pages = [
   "Research center",
   "Learning center",
   "3D Moon laboratory",
+  "South Pole planner",
 ];
 const icons = [
   LayoutDashboard,
@@ -54,6 +57,7 @@ const icons = [
   BookOpen,
   GraduationCap,
   Moon,
+  Map,
 ];
 const glossary: Record<string, string> = {
   Agent:
@@ -126,12 +130,15 @@ function History({ runs }: { runs: Run[] }) {
   );
 }
 function App() {
-  const [page, P] = useState(() =>
-      typeof location !== "undefined" &&
-      new URLSearchParams(location.search).get("lab") === "moon"
-        ? pages.indexOf("3D Moon laboratory")
-        : 0,
-    ),
+  const [page, P] = useState(() => {
+      const lab =
+        typeof location === "undefined"
+          ? ""
+          : new URLSearchParams(location.search).get("lab");
+      if (lab === "moon") return pages.indexOf("3D Moon laboratory");
+      if (lab === "polar") return pages.indexOf("South Pole planner");
+      return 0;
+    }),
     [runs, R] = useState<Run[]>([]),
     [err, E] = useState(""),
     [online, O] = useState(false),
@@ -872,6 +879,7 @@ function App() {
             </section>
           </>
         )}
+        {page === 8 && <PolarPlanner />}
         {page === 7 && <MoonLab runs={runs} online={online} />}
         {page === 6 && (
           <>
