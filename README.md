@@ -1,27 +1,42 @@
 # LunarLand AI
 
-A local reinforcement learning workstation for studying how a policy learns to land in Gymnasium’s two-dimensional LunarLander benchmark. Run the simulator with a random policy, train a PPO policy, and evaluate both on the same initial states.
+How much does a longer training run help a lunar lander? LunarLand AI is a local reinforcement learning workstation for training a policy, watching its decisions, and measuring how it performs on the same starting conditions as a random agent.
 
-![Simulation laboratory showing the live Gymnasium viewport and observed lander state](examples/workstation.png)
+![LunarLand AI simulation laboratory with a 3D lander, playback controls and recorded observations](examples/workstation.png)
 
-The 3D viewport supports drag-to-orbit, zoom, and a camera that follows the lander. Switch **View mode** to **Native 2D** to see the benchmark's own renderer. Older recordings open in Native 2D.
+[Run the workstation](#run-locally) · [Try the demo](#try-the-demo) · [Read the experiment](EXPERIMENTS.md) · [Explore the architecture](ARCHITECTURE.md)
 
-## Where the data comes from
+## What you can do
 
-Each run starts a fresh instance of Gymnasium’s discrete LunarLander-v3. Box2D advances the simulated lander. Gymnasium returns eight observation values, a reward and termination flags for every action. The backend sums the rewards and captures the environment’s own rendered image every fourth step and at the end. The screenshot above shows a random policy episode in the workstation. All observations describe a simplified educational environment. [Gymnasium benchmark specification](https://gymnasium.farama.org/environments/box2d/lunar_lander/)
+- **Watch a decision unfold.** Run a seeded episode, pause to inspect the lander’s eight observed state values, then replay the trajectory. Use the native 2D renderer or orbit the same terrain and lander in Three.js.
+- **Train and inspect a policy.** Start or stop a CPU training job, follow episode returns and their rolling mean, and run a simulation with a validated intermediate or final checkpoint.
+- **Test whether it learned.** Compare saved policies against the random baseline on matched evaluation seeds. Inspect per-seed returns, reward distributions, training time and checkpoint size. Export the records as JSON or CSV.
 
-During training, Stable-Baselines3’s Monitor records the return for each completed episode. Evaluation reloads the saved weights, selects deterministic actions and records one total return per evaluation seed. The random baseline uses the environment’s seeded action sampler. The dashboard reads local SQLite records. The example export contains measurements from three short training runs and four evaluations. Two longer training runs are documented in the experiment report. [Stable-Baselines3 PPO documentation](https://stable-baselines3.readthedocs.io/en/stable/modules/ppo.html) · [Recorded example data](examples/experiment-records.json)
+## One measured result
+
+Three PPO policies initialized with training seed **11** were trained from scratch at different budgets. Each was evaluated on the same 12 environment seeds, **1000–1011**. Higher mean episode return is better.
+
+| Policy | Training interactions | Mean return (points) |
+| --- | ---: | ---: |
+| Random actions | 0 | −237.89 |
+| PPO | 8,192 | −922.12 |
+| PPO | 131,072 | −124.73 |
+| PPO | 524,288 | 70.34 |
+
+The shortest run scored below random. The longest run finished a landing in 311 steps on seed 1000, earning 205.94 points. Its held-out performance varied across episodes, with a sample standard deviation of 144.25 points. The two longer budgets were tested with one training seed. A follow-up study would repeat them across several independent training seeds. [Protocol and results](EXPERIMENTS.md) · [Short-run and baseline scores](examples/experiment-records.json) · [131,072-step run](examples/budget-study.json) · [524,288-step run](examples/extended-study.json)
 
 ## Run locally
 
-Install uv and Node.js 22.12+ or 24. From the project root, start the Python API in one terminal.
+Use Git, uv, and Node.js 22.12+ or 24. Start the backend from the project root in one terminal.
 
 ```sh
+git clone https://github.com/jaitak2121-spec/LunarLanding.git
+cd LunarLanding
 uv sync --locked --python 3.11
 uv run uvicorn lunar.api:app --port 8000
 ```
 
-In a second terminal, start the React workstation.
+Open a second terminal in the same project directory and start the frontend.
 
 ```sh
 cd frontend
@@ -29,27 +44,48 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. To run a complete episode without the frontend, use `uv run python -m lunar.simulation --seed 42`.
+Open the local address printed by Vite. To run a complete episode from the terminal, use `uv run python -m lunar.simulation --seed 42` in the project root. [Setup and troubleshooting](SETUP.md)
 
-## First experiment
+## Try the demo
 
-1. Open **Simulation laboratory**, select Random baseline and run an episode. Pause to inspect its observation vector. Completed runs appear in Saved replay.
-2. Open **Training laboratory**, choose a seed and a budget divisible by 256, and start a job. Observe completed episode returns and their rolling mean. The Python worker keeps training when you leave the page.
-3. Open **Model library** to inspect a validated checkpoint. Select it in **Experiment comparison**, choose a fresh seed and evaluate. Repeat with the random policy using the same seed and episode count.
-4. Open **Research center** to export metadata and results. Use independent training seeds before drawing conclusions about PPO.
+For a first look, open **Dashboard → Recorded flights**. All three episodes are available on a fresh checkout. Their labels describe the observed terminal outcome. A positive return can also occur when the lander reaches the time limit.
+
+| Dashboard control | Policy and environment seed | Recorded outcome |
+| --- | --- | --- |
+| Watch landing | PPO · 1000 | Landed at step 311, +205.94 points |
+| Watch failed approach | Random · 42 | Failed at step 123, −351.16 points |
+| Watch time limit | PPO · 1025 | Reached step 1,000, +120.16 points |
+
+Both PPO flights used the 524,288-interaction checkpoint from training seed 11. The packaged replays include frames and provenance. Train locally to produce a model for fresh inference. [Recorded flight metadata](lunar/showcase_data/index.json)
+
+### Run your own experiment
+
+1. In a recorded flight, pause the descent and inspect the observed velocities and leg contacts near touchdown.
+2. In **Simulation laboratory**, choose **Random baseline**, enter seed 42 and select **Run simulation**. After termination, open **Saved replay** to inspect the same frames. Drag the 3D viewport to orbit, zoom in, or switch **View mode** to **Native 2D**.
+3. In **Training laboratory**, enter seed 11 and a budget of 8,192 interactions. Follow the first completed episodes as they appear. Inspect the saved weights in **Model library**.
+4. In **Experiment comparison**, evaluate the final model for 12 episodes starting at seed 1000. Repeat with **Random baseline** and inspect the difference. In **Research center**, export the records to retain individual scores, software versions, seeds and checkpoint IDs.
+
+## Where the data comes from
+
+Gymnasium supplies the LunarLander-v3 benchmark. Box2D advances its two-dimensional physics, and Gymnasium returns an observation and reward after each action. The backend sums the rewards into an episode return. It records native images and geometry every fourth physics step and on termination. The 3D camera, lighting and terrain depth illustrate those recorded positions. The observations describe an educational approximation of landing conditions. [Gymnasium benchmark specification](https://gymnasium.farama.org/environments/box2d/lunar_lander/)
+
+Training uses the Stable-Baselines3 implementation of Proximal Policy Optimization (PPO) with a PyTorch policy network. During evaluation the backend freezes the checkpoint and chooses its most probable action. The random baseline uses a seeded action sampler. Local experiments are saved in SQLite. The three published flights are served separately and excluded from local totals. [Stable-Baselines3 PPO documentation](https://stable-baselines3.readthedocs.io/en/stable/modules/ppo.html) · [Research methodology](RESEARCH.md)
 
 ## Project guide
 
-| Location | Purpose |
+| Area | Implementation |
 | --- | --- |
-| lunar/simulation.py | Gymnasium environment, policy actions, rendering and episode outcomes |
-| lunar/training.py | Stable-Baselines3 PPO, PyTorch and training callbacks |
-| lunar/api.py and lunar/store.py | FastAPI, WebSockets, SQLite experiment records and exports |
-| lunar/models.py | Load, checksum and validate policy checkpoints |
-| lunar/report.py | Optional pandas and Matplotlib plot of exported evaluation episodes |
-| frontend/src | React, TypeScript, Tailwind, shadcn/ui, Lucide, Recharts and Three.js workstation |
-| tests and frontend/src/metrics.test.tsx | Simulation, API, lifecycle and display checks |
-| frontend/e2e | Chromium end-to-end test using a temporary experiment database |
-| examples | Workstation screenshot, simulation frame and measured experiment records |
+| Simulation and learning | Gymnasium adapter, PPO training worker, checkpoint validation and independent evaluation in [lunar/](lunar/) |
+| Application and persistence | FastAPI REST endpoints and WebSockets, Pydantic validation and SQLite experiment tracking in [lunar/api.py](lunar/api.py) and [lunar/store.py](lunar/store.py) |
+| User interface | React, TypeScript, Vite, Tailwind, shadcn/ui, Lucide, Recharts and Three.js in [frontend/src/](frontend/src/) |
+| Research artifacts | Captured simulation media and measured experiment records in [examples/](examples/), optional pandas and Matplotlib reporting in [lunar/report.py](lunar/report.py) |
+| Verification | [GitHub Actions workflow](.github/workflows/verify.yml), Python integration tests in [tests/](tests/), component tests in [frontend/src/](frontend/src/), and Chromium browser tests in [frontend/e2e/](frontend/e2e/) |
 
-This single-user application uses one CPU training worker. For training seed 11, increasing the budget from 8,192 to 524,288 interactions raised mean return from −922.12 to 70.34 points on 12 matched evaluation seeds. The final model landed on evaluation seed 1000. Testing the larger budgets across independent training seeds remains an open question. [Setup](SETUP.md) · [Architecture](ARCHITECTURE.md) · [Experiments](EXPERIMENTS.md) · [Research](RESEARCH.md) · [Limitations](LIMITATIONS.md) · [Contributing](CONTRIBUTING.md)
+The application runs on a developer workstation with one backend process and one active training job. Export a JSON report to share a run, or back up the local data directory to preserve its checkpoints and replays. [Setup and verification](SETUP.md) · [Design](ARCHITECTURE.md) · [Limitations](LIMITATIONS.md) · [Contributing](CONTRIBUTING.md)
+
+## Résumé entry
+
+**LunarLand AI** | Python, PyTorch, FastAPI, React, TypeScript, Three.js
+
+- Integrated PPO training, checkpoint validation and seeded evaluation with a browser workstation that streams and replays Gymnasium LunarLander episodes.
+- Compared three training budgets on 12 matched evaluation seeds. The 524,288-interaction policy averaged 70.34 return points against −237.89 for random actions.

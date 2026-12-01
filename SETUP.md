@@ -2,6 +2,8 @@
 
 Follow the two-terminal setup in [README](README.md). Use a single Uvicorn worker. Vite proxies requests and WebSocket connections under /api to port 8000. The API schema is served at http://127.0.0.1:8000/docs.
 
+On a new checkout, open **Dashboard → Recorded flights** and select **Watch landing** to verify the backend can serve a published replay. The bundled landing, failure and timeout are read-only recordings under `lunar/showcase_data/`. You can inspect them immediately. Generating new PPO episodes requires a checkpoint trained in your local workstation.
+
 The default data directory is data/ relative to the backend working directory. Set LUNAR_DATA before starting the backend to choose another directory. Back up this directory as a unit while the backend is stopped to retain the database, checkpoints and replays.
 
 Run the backend checks from the project root.
