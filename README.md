@@ -8,7 +8,7 @@ LunarLand AI is a reinforcement learning workstation for training a lunar lander
 
 ## Plan a South Pole site visit
 
-Open **South Pole planner** to compare five reference sites using NASA LOLA terrain and JPL Horizons. Inspect the relief and slope maps, choose a UTC date range, and compare sunlight and Earth visibility against each local skyline. Adjust the ranking weights or download hourly measurements. [Study results and reproduction steps](POLAR-STUDY.md)
+Open **South Pole planner** to compare five reference sites using NASA LOLA terrain and JPL Horizons. Inspect the relief and slope maps, choose a UTC date range, and compare sunlight and Earth visibility against each local skyline. Adjust the ranking weights or download hourly visibility estimates. [Study results and reproduction steps](POLAR-STUDY.md)
 
 ## Fly the 3D Moon benchmark
 
@@ -115,4 +115,4 @@ The application runs on a developer workstation with one backend process and one
 - Built a six-degree-of-freedom MuJoCo landing benchmark and a Three.js workstation with seeded simulation, checkpoints, replay, and evaluation.
 - Trained a demonstration-initialized PPO policy that landed on 46 of 50 held-out seeds versus 0 of 50 for random actions.
 - Compared three training budgets on 12 matched evaluation seeds. The 524,288-interaction policy averaged 70.34 return points against −237.89 for random actions.
-- Built a reproducible South Pole atlas combining NASA LOLA terrain with 7,440 JPL Horizons observations to compare five sites across 198 slope-and-weight scenarios.
+- Built a reproducible South Pole atlas combining NASA LOLA terrain with 7,440 modeled Sun and Earth positions from JPL Horizons to compare five sites across 198 slope-and-weight scenarios.
