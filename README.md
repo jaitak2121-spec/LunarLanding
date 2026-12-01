@@ -4,6 +4,8 @@ A local reinforcement learning workstation for studying how a policy learns to l
 
 ![Simulation laboratory showing the live Gymnasium viewport and observed lander state](examples/workstation.png)
 
+The 3D viewport supports drag-to-orbit, zoom, and a camera that follows the lander. Switch **View mode** to **Native 2D** to see the benchmark's own renderer. Older recordings open in Native 2D.
+
 ## Where the data comes from
 
 Each run starts a fresh instance of Gymnasium’s discrete LunarLander-v3. Box2D advances the simulated lander. Gymnasium returns eight observation values, a reward and termination flags for every action. The backend sums the rewards and captures the environment’s own rendered image every fourth step and at the end. The screenshot above shows a random policy episode in the workstation. All observations describe a simplified educational environment. [Gymnasium benchmark specification](https://gymnasium.farama.org/environments/box2d/lunar_lander/)
@@ -45,7 +47,7 @@ Open the local address printed by Vite. To run a complete episode without the fr
 | lunar/api.py and lunar/store.py | FastAPI, WebSockets, SQLite experiment records and exports |
 | lunar/models.py | Load, checksum and validate policy checkpoints |
 | lunar/report.py | Optional pandas and Matplotlib plot of exported evaluation episodes |
-| frontend/src | React, TypeScript, Tailwind, shadcn/ui, Lucide and Recharts workstation |
+| frontend/src | React, TypeScript, Tailwind, shadcn/ui, Lucide, Recharts and Three.js workstation |
 | tests and frontend/src/metrics.test.tsx | Simulation, API, lifecycle and display checks |
 | frontend/e2e | Chromium end-to-end test using a temporary experiment database |
 | examples | Workstation screenshot, simulation frame and measured experiment records |

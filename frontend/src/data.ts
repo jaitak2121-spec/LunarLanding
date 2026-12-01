@@ -1,4 +1,17 @@
+export type WorldPoint = [number, number];
+export type SceneGeometry = {
+  width: number;
+  height: number;
+  terrain: WorldPoint[];
+  pad: [WorldPoint, WorldPoint];
+};
+export type VehicleGeometry = {
+  hull: WorldPoint[];
+  legs: [WorldPoint[], WorldPoint[]];
+};
 export type Frame = {
+  scene?: SceneGeometry;
+  geometry?: VehicleGeometry;
   step: number;
   reward: number;
   observation: number[];

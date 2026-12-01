@@ -53,7 +53,25 @@ class Record(Fields):
     reward: FiniteFloat | None = None
 
 
+Point = Annotated[list[FiniteFloat], Field(min_length=2, max_length=2)]
+Polygon = Annotated[list[Point], Field(min_length=3)]
+
+
+class Scene(Fields):
+    width: FiniteFloat = Field(gt=0)
+    height: FiniteFloat = Field(gt=0)
+    terrain: list[Point] = Field(min_length=2)
+    pad: list[Point] = Field(min_length=2, max_length=2)
+
+
+class Geometry(Fields):
+    hull: Polygon
+    legs: list[Polygon] = Field(min_length=2, max_length=2)
+
+
 class Frame(RewardSample):
+    scene: Scene | None = Field(default=None, exclude_if=lambda value: value is None)
+    geometry: Geometry | None = Field(default=None, exclude_if=lambda value: value is None)
     step: int = Field(ge=0)
     observation: list[FiniteFloat] = Field(min_length=8, max_length=8)
     action: int | None = Field(ge=0, le=3)

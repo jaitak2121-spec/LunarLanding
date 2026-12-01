@@ -18,6 +18,23 @@ def snapshot(env):
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
+def scene_geometry(lander):
+    """Read the surface used to build the benchmark's Box2D edges and native sky."""
+    from gymnasium.envs.box2d.lunar_lander import SCALE, VIEWPORT_H, VIEWPORT_W
+
+    surface = [segment[0] for segment in lander.sky_polys]
+    surface.append(lander.sky_polys[-1][1])
+    return dict(width=VIEWPORT_W / SCALE, height=VIEWPORT_H / SCALE,
+                terrain=[[float(x), float(y)] for x, y in surface],
+                pad=[[lander.helipad_x1, lander.helipad_y], [lander.helipad_x2, lander.helipad_y]])
+
+
+def world_polygon(body):
+    """Apply the same transform as Gymnasium's renderer, before conversion to pixels."""
+    fixture = body.fixtures[0]
+    return [list(body.transform * vertex) for vertex in fixture.shape.vertices]
+
+
 def trajectory(seed, policy=None, render=False):
     with closing(gym.make(ENV, render_mode="rgb_array" if render else None)) as env:
         observation, _ = env.reset(seed=seed)
@@ -26,8 +43,14 @@ def trajectory(seed, policy=None, render=False):
         steps = 0
 
         def record(action):
-            return dict(step=steps, observation=observation.tolist(),
-                        reward=total, action=action, image=snapshot(env))
+            lander = env.unwrapped
+            geometry = dict(hull=world_polygon(lander.lander),
+                            legs=[world_polygon(leg) for leg in lander.legs])
+            frame = dict(step=steps, observation=observation.tolist(), reward=total,
+                         action=action, image=snapshot(env), geometry=geometry)
+            if steps == 0:
+                frame["scene"] = scene_geometry(lander)
+            return frame
 
         if render:
             yield record(None)

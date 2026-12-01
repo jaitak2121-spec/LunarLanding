@@ -85,3 +85,15 @@ def test_invalid_saved_scores_and_observations_report_recovery(tmp_path, monkeyp
         (tmp_path / (replay["id"] + ".json")).write_text(json.dumps(frames))
         response = api.get("/api/replay/" + replay["id"])
         assert response.status_code == 422 and "Restore" in response.json()["detail"]
+
+
+def test_legacy_native_only_replays(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        simulation = api.post("/api/simulate", json={"seed": 9}).json()
+        old_frames = [{key: value for key, value in frame.items() if key not in {"scene", "geometry"}}
+                      for frame in simulation["frames"]]
+        (tmp_path / (simulation["id"] + ".json")).write_text(json.dumps(old_frames))
+        assert api.get("/api/replay/" + simulation["id"]).json() == old_frames

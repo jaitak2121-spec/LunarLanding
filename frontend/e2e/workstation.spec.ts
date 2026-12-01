@@ -23,13 +23,11 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
   ).toBeVisible();
   await nav("Simulation laboratory");
   await button("Run simulation").click();
-  await expect(
-    page.getByRole("img", { name: /Gymnasium lander at step/ }),
-  ).toBeVisible();
-  const lander = page.getByRole("img", { name: /Gymnasium lander at step/ });
+  const lander = page.getByRole("img", { name: /3D lander at step/ });
+  await expect(lander).toBeVisible();
   await expect
     .poll(async () =>
-      Number((await lander.getAttribute("alt"))?.split(" ").pop()),
+      Number((await lander.getAttribute("aria-label"))?.split(" ").pop()),
     )
     .toBeGreaterThanOrEqual(40);
   await button("Pause").click();
@@ -43,6 +41,23 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
     path: testInfo.outputPath("simulation.png"),
     fullPage: true,
   });
+  const beforeZoom = await lander.screenshot();
+  await button("Zoom in").click();
+  await expect
+    .poll(async () => (await lander.screenshot()).equals(beforeZoom))
+    .toBe(false);
+  await button("Zoom out").click();
+  await button("Follow lander").click();
+  await expect(button("Follow lander")).toHaveAttribute("aria-pressed", "true");
+  await button("Reset camera").click();
+  await expect(button("Follow lander")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.getByLabel("View mode").selectOption({ label: "Native 2D" });
+  await expect(page.getByAltText(/Gymnasium lander at step/)).toBeVisible();
+  await page.getByLabel("View mode").selectOption({ label: "3D terrain" });
+  await expect(lander).toBeVisible();
   await page.getByLabel("Speed").selectOption("4");
   await button("Play").click();
   await expect(button("Replay")).toBeVisible();
@@ -56,7 +71,9 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
   await page.getByLabel("Saved replay").selectOption(simulation.id);
   await expect(button("Replay")).toBeVisible();
   await button("Reset").click();
-  await expect(page.getByAltText("Gymnasium lander at step 0")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "3D lander at step 0", exact: true }),
+  ).toBeVisible();
 
   await nav("Training laboratory");
   await page.getByLabel("Interaction budget").fill("4096");
@@ -71,9 +88,7 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
     .getByRole("article")
     .filter({ hasText: trained.id.slice(0, 8) });
   await card.getByRole("button", { name: "Run simulation" }).click();
-  await expect(
-    page.getByRole("img", { name: /Gymnasium lander at step/ }),
-  ).toBeVisible();
+  await expect(lander).toBeVisible();
   await button("Reset").click();
   await nav("Experiment comparison");
   await page.getByLabel("Seed", { exact: true }).fill("1000");
@@ -113,8 +128,10 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
   for (const run of exported) expect(csv).toContain(run.id);
   await nav("Learning center");
   await page.getByLabel("Recorded episode").selectOption(simulation.id);
-  await page.getByRole("slider", {name:"Recorded frame"}).press("End");
-  await expect(page.getByAltText("Recorded lander at step " + simulation.steps)).toBeVisible();
+  await page.getByRole("slider", { name: "Recorded frame" }).press("End");
+  await expect(
+    page.getByAltText("Recorded lander at step " + simulation.steps),
+  ).toBeVisible();
   await page.getByLabel("Explore a concept").selectOption("Reward");
   await expect(
     page.getByRole("heading", { name: "Reward", exact: true }),
@@ -141,4 +158,30 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
     ),
   ).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("a browser without WebGL can still run and replay an episode", async ({
+  page,
+}) => {
+  // Disable only the graphics capability in this browser. The server and frames are real.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      if (kind === "webgl" || kind === "webgl2") return null;
+      return Reflect.apply(original, this, [kind, ...args]);
+    } as typeof original;
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Simulation laboratory" })
+    .click();
+  await page
+    .getByRole("button", { name: "Run simulation", exact: true })
+    .click();
+  await expect(page.getByAltText(/Gymnasium lander at step/)).toBeVisible();
+  await page.getByLabel("Speed").selectOption("4");
+  await expect(
+    page.getByRole("button", { name: "Replay", exact: true }),
+  ).toBeVisible();
 });

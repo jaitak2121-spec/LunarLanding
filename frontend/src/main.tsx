@@ -1,4 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Orbit,
@@ -29,6 +36,8 @@ import { Comparison } from "./Comparison";
 import { Button } from "./components/ui/button";
 import { TrainingDetails } from "./TrainingDetails";
 import "./style.css";
+
+const LanderScene = lazy(() => import("./LanderScene"));
 
 const pages = [
   "Dashboard",
@@ -292,6 +301,19 @@ function App() {
       }
     };
   }
+  const [viewMode, setViewMode] = useState("3d");
+  const [graphicsFailed, setGraphicsFailed] = useState(false);
+  const graphicsFallback = useCallback(() => setGraphicsFailed(true), []);
+  const firstFrame = frames[0];
+  const has3D = Boolean(
+    firstFrame?.scene && firstFrame.geometry && frame?.geometry,
+  );
+  const nativeFrame = frame && (
+    <img
+      src={"data:image/webp;base64," + frame.image}
+      alt={"Gymnasium lander at step " + frame.step}
+    />
+  );
   const playback = (
     <section>
       <header>
@@ -300,10 +322,18 @@ function App() {
       </header>
       <div className="viewport">
         {frame ? (
-          <img
-            src={"data:image/webp;base64," + frame.image}
-            alt={"Gymnasium lander at step " + frame.step}
-          />
+          has3D && viewMode === "3d" && !graphicsFailed ? (
+            <Suspense fallback={nativeFrame}>
+              <LanderScene
+                layout={firstFrame.scene!}
+                initial={firstFrame.geometry!}
+                frame={frame}
+                onFailure={graphicsFallback}
+              />
+            </Suspense>
+          ) : (
+            nativeFrame
+          )
         ) : (
           <div>
             <Orbit aria-hidden="true" size={58} strokeWidth={1} />
@@ -343,6 +373,18 @@ function App() {
           Reset
         </Button>
         <label>
+          View mode
+          <select
+            value={has3D && !graphicsFailed ? viewMode : "2d"}
+            onChange={(e) => setViewMode(e.target.value)}
+          >
+            <option value="3d" disabled={!has3D || graphicsFailed}>
+              3D terrain
+            </option>
+            <option value="2d">Native 2D</option>
+          </select>
+        </label>
+        <label>
           Speed
           <select value={speed} onChange={(e) => V(+e.target.value)}>
             {[0.5, 1, 2, 4].map((v) => (
@@ -351,6 +393,11 @@ function App() {
           </select>
         </label>
       </div>
+      {graphicsFailed && (
+        <small role="status">
+          WebGL is unavailable. Showing the native view.
+        </small>
+      )}
       <Metrics
         items={[
           ["Step", frame?.step ?? "—"],
