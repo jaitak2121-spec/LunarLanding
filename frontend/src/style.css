@@ -75,6 +75,8 @@ nav button {
   gap: 10px;
   align-items: center;
   text-align: left;
+  justify-content: flex-start;
+  width: 100%;
   background: transparent;
   border-color: transparent;
   font-size: 14px;
@@ -161,7 +163,9 @@ input {
     linear-gradient(90deg, #152232 1px, transparent 1px);
   background-size: 32px 32px;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
+  overflow: hidden;
   text-align: center;
   margin-top: 15px;
   border: 1px solid #263745;
@@ -172,7 +176,9 @@ input {
 }
 .viewport img {
   height: 100%;
-  max-width: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
   object-fit: contain;
 }
 small,
@@ -231,6 +237,8 @@ pre,
     margin: 10px 0 0;
   }
   nav button {
+    width: auto;
+    flex-shrink: 0;
     white-space: nowrap;
   }
   aside footer {
@@ -241,5 +249,39 @@ pre,
   }
   .top {
     font-size: 13px;
+  }
+}
+
+.episode-lesson {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+.episode-lesson img {
+  width: 100%;
+  height: auto;
+}
+.episode-lesson input {
+  width: 100%;
+  max-width: none;
+}
+.episode-lesson dt,
+figcaption {
+  color: #acbdce;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+}
+.episode-lesson dd {
+  font-family: ui-monospace, monospace;
+}
+pre {
+  overflow-x: auto;
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .episode-lesson {
+    grid-template-columns: 1fr;
   }
 }

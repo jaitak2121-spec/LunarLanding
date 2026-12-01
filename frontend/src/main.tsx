@@ -20,10 +20,14 @@ import {
   CartesianGrid,
   BarChart,
   Bar,
+  ErrorBar,
   Legend,
 } from "recharts";
 import { request, display, type Run, type Frame } from "./data";
+import { EpisodeLesson } from "./EpisodeLesson";
 import { Comparison } from "./Comparison";
+import { Button } from "./components/ui/button";
+import { TrainingDetails } from "./TrainingDetails";
 import "./style.css";
 
 const pages = [
@@ -100,8 +104,11 @@ function History({ runs }: { runs: Run[] }) {
               </td>
               <td>{r.algorithm}</td>
               <td>{r.config.seed}</td>
-              <td>{r.status}</td>
-              <td>{new Date(r.created).toLocaleString()}</td>
+              <td>
+                {r.status}
+                {r.status === "unreadable" && " · " + r.error}
+              </td>
+              <td>{r.created ? new Date(r.created).toLocaleString() : "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -202,7 +209,8 @@ function App() {
     trainings = runs.filter((r) => r.kind === "training"),
     evaluations = runs.filter((r) => r.kind === "evaluation"),
     replays = runs.filter((r) => r.kind === "simulation");
-  const train = trainings[0],
+  const [trainingId, selectTraining] = useState("");
+  const train = trainings.find((r) => r.id === trainingId) ?? trainings[0],
     frame = frames[index],
     cfg = { seed, model: model || null };
   const active = trainings.some((r) => r.status === "running");
@@ -242,7 +250,7 @@ function App() {
     ws?.close();
     setLive(false);
   }
-  function simulate() {
+  function simulate(selectedModel = model) {
     endLive();
     E("");
     F([]);
@@ -256,7 +264,8 @@ function App() {
         "/api/live",
     );
     liveSocket.current = ws;
-    ws.onopen = () => ws.send(JSON.stringify(cfg));
+    ws.onopen = () =>
+      ws.send(JSON.stringify({ seed, model: selectedModel || null }));
     ws.onmessage = (e) => {
       if (liveSocket.current !== ws) return;
       const message = JSON.parse(e.data);
@@ -297,17 +306,17 @@ function App() {
           />
         ) : (
           <div>
-            <Orbit size={58} strokeWidth={1} />
+            <Orbit aria-hidden="true" size={58} strokeWidth={1} />
             <h3>Ready for an episode</h3>
             <p>Launch a policy to view its trajectory.</p>
           </div>
         )}
       </div>
       <div className="controls">
-        <button disabled={busy || !online} onClick={simulate}>
+        <Button disabled={busy || !online} onClick={() => simulate()}>
           Run simulation
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={!frame}
           onClick={() => {
             if (!live && index === frames.length - 1) I(0);
@@ -319,8 +328,8 @@ function App() {
             : !live && index === frames.length - 1
               ? "Replay"
               : "Play"}
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={!frame}
           onClick={() => {
             if (live) {
@@ -332,7 +341,7 @@ function App() {
           }}
         >
           Reset
-        </button>
+        </Button>
         <label>
           Speed
           <select value={speed} onChange={(e) => V(+e.target.value)}>
@@ -370,21 +379,21 @@ function App() {
     <div className="shell">
       <aside>
         <div className="brand">
-          <Orbit /> LunarLand <b>AI</b>
+          <Orbit aria-hidden="true" /> LunarLand <b>AI</b>
         </div>
         <small>Research workstation</small>
-        <nav>
+        <nav aria-label="Laboratory pages">
           {pages.map((name, i) => {
             const Icon = icons[i];
             return (
-              <button
+              <Button
                 key={name}
                 aria-current={i === page ? "page" : undefined}
                 onClick={() => P(i)}
               >
-                <Icon size={17} />
+                <Icon aria-hidden="true" size={17} />
                 {name}
-              </button>
+              </Button>
             );
           })}
         </nav>
@@ -393,8 +402,10 @@ function App() {
       <main>
         <div className="top">
           <span>Mission workspace</span>
-          <span className={online ? "ok" : "warn"}>
-            {online ? "● Backend connected" : "○ Connecting to backend"}
+          <span role="status" className={online ? "ok" : "warn"}>
+            {online
+              ? "● Backend connected"
+              : "○ Reconnecting · check that the backend is running"}
           </span>
         </div>
         <h1>{pages[page]}</h1>
@@ -404,7 +415,11 @@ function App() {
           <>
             <p>
               Study how a policy learns to land in a two-dimensional lunar
-              environment.
+              environment. These simulated observations describe an educational
+              approximation of landing conditions.{" "}
+              <a href="https://github.com/jaitak2121-spec/LunarLanding#readme">
+                Project documentation
+              </a>
             </p>
             <Metrics
               items={[
@@ -426,7 +441,7 @@ function App() {
             <section>
               <header>
                 <h2>Recent experiments</h2>
-                <button onClick={() => P(5)}>Research notes</button>
+                <Button onClick={() => P(5)}>Research notes</Button>
               </header>
               <History runs={runs.slice(0, 5)} />
             </section>
@@ -497,18 +512,22 @@ function App() {
                     onChange={(e) => T(+e.target.value)}
                   />
                 </label>
-                <button
+                <Button
                   disabled={active || busy || !online}
                   onClick={() =>
                     act(async () => {
-                      await request("train", { seed, steps });
+                      const result = await request<{ id: string }>("train", {
+                        seed,
+                        steps,
+                      });
+                      selectTraining(result.id);
                     })
                   }
                 >
                   Start training
-                </button>
-                <button
-                  disabled={!active}
+                </Button>
+                <Button
+                  disabled={!active || train?.status !== "running"}
                   onClick={() =>
                     act(async () => {
                       await request("stop", {});
@@ -516,11 +535,15 @@ function App() {
                   }
                 >
                   Stop job
-                </button>
+                </Button>
               </div>
               {train && (
                 <>
-                  <progress value={train.steps} max={train.config.steps} />
+                  <progress
+                    aria-label="Training interactions"
+                    value={train.steps}
+                    max={train.config.steps}
+                  />
                   <Metrics
                     items={[
                       ["Interactions", display(train.steps)],
@@ -534,6 +557,19 @@ function App() {
             </section>
             <section>
               <h2>Training episode return</h2>
+              <label>
+                Training run
+                <select
+                  value={train?.id ?? ""}
+                  onChange={(e) => selectTraining(e.target.value)}
+                >
+                  {trainings.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.id.slice(0, 8)} · seed {r.config.seed} · {r.status}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {train?.episodes?.length ? (
                 <ResponsiveContainer width="100%" height={260}>
                   <LineChart
@@ -547,7 +583,12 @@ function App() {
                     }))}
                   >
                     <CartesianGrid stroke="#243444" />
-                    <XAxis dataKey="step" name="Environment steps" />
+                    <XAxis
+                      dataKey="step"
+                      type="number"
+                      domain={[0, "dataMax"]}
+                      name="Environment steps"
+                    />
                     <YAxis />
                     <Tooltip />
                     <Legend />
@@ -571,6 +612,7 @@ function App() {
               <h2>Training history</h2>
               <History runs={trainings} />
             </section>
+            {train && <TrainingDetails run={train} runs={runs} />}
           </>
         )}
         {page === 3 && (
@@ -589,7 +631,7 @@ function App() {
                     onChange={(e) => C(+e.target.value)}
                   />
                 </label>
-                <button
+                <Button
                   disabled={busy || !online}
                   onClick={() =>
                     act(async () => {
@@ -598,7 +640,7 @@ function App() {
                   }
                 >
                   Evaluate policy
-                </button>
+                </Button>
               </div>
               <p>
                 Use the same starting seed and episode count for paired
@@ -614,23 +656,32 @@ function App() {
                       data={evaluations.map((r) => ({
                         name: r.algorithm + " " + r.id.slice(0, 4),
                         mean: r.mean,
+                        sd: r.sd,
                       }))}
                     >
                       <XAxis dataKey="name" />
                       <YAxis />
                       <Tooltip />
-                      <Bar dataKey="mean" fill="#64cdc8" />
+                      <Bar
+                        dataKey="mean"
+                        name="Mean return (points)"
+                        fill="#64cdc8"
+                      >
+                        <ErrorBar dataKey="sd" direction="y" stroke="#e4edf7" />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                   <small>
-                    Evaluation run × mean return (points) · saved evaluation
-                    records
+                    Evaluation run × mean return (points). Whiskers show one
+                    sample standard deviation for runs with at least two
+                    episodes. Source: saved evaluations.
                   </small>
                   {evaluations.map((r) => (
                     <details key={r.id}>
                       <summary>
                         {r.algorithm} · {r.id.slice(0, 8)} · mean{" "}
-                        {display(r.mean)} · SD {display(r.sd)}
+                        {display(r.mean)} · SD {display(r.sd)} ·{" "}
+                        {r.scores?.length} episodes
                       </summary>
                       {r.mean_ci95 && (
                         <p>
@@ -673,7 +724,7 @@ function App() {
                 <p>
                   {new Date(r.created).toLocaleString()} · {display(r.bytes)}{" "}
                   bytes · {display(r.seconds)} seconds · seed {r.config.seed} ·{" "}
-                  {r.steps} interactions
+                  {r.steps} of {r.config.steps} budgeted interactions
                 </p>
                 <p>
                   Evaluation mean{" "}
@@ -682,22 +733,29 @@ function App() {
                   )}
                 </p>
                 <details>
-                  <summary>Checkpoint and software versions</summary>
+                  <summary>
+                    Checkpoint, training configuration and software versions
+                  </summary>
                   <pre>
                     {r.checkpoint}
                     {"\n"}
-                    {JSON.stringify(r.versions, null, 2)}
+                    {JSON.stringify(
+                      { configuration: r.config, versions: r.versions },
+                      null,
+                      2,
+                    )}
                   </pre>
                 </details>
-                <button
+                <Button
                   onClick={() => {
                     M(r.id);
                     P(1);
+                    simulate(r.id);
                   }}
                 >
-                  Open in simulation lab
-                </button>{" "}
-                <button
+                  Run simulation
+                </Button>{" "}
+                <Button
                   onClick={() => {
                     if (
                       confirm(
@@ -711,7 +769,7 @@ function App() {
                   }}
                 >
                   Delete model
-                </button>
+                </Button>
               </article>
             ))}
           </section>
@@ -731,10 +789,18 @@ function App() {
                 independent experimental units.
               </p>
               <p>
+                The agent learns from action-dependent rewards in Box2D.
+                Simplified contacts and unlimited fuel limit these findings to
+                the benchmark.
+              </p>
+              <p>
                 Future work includes larger seed sets, uncertainty estimates
                 across training runs, and efficiency comparisons.
               </p>
-              <a href="https://arxiv.org/abs/1707.06347">PPO paper</a> ·{" "}
+              <a href="https://arxiv.org/abs/1709.06560">
+                Reproducibility in deep RL
+              </a>{" "}
+              · <a href="https://arxiv.org/abs/1707.06347">PPO paper</a> ·{" "}
               <a href="https://gymnasium.farama.org/environments/box2d/lunar_lander/">
                 Benchmark documentation
               </a>
@@ -748,27 +814,44 @@ function App() {
                 </span>
               </header>
               <History runs={runs} />
+              <h3>Recorded evaluation results</h3>
+              {evaluations.length ? (
+                evaluations.map((r) => (
+                  <p key={r.id}>
+                    {r.algorithm} · {r.id.slice(0, 8)} · {r.scores?.length}{" "}
+                    episodes · mean return {display(r.mean)} points
+                  </p>
+                ))
+              ) : (
+                <p>Evaluate a policy to record its returns here.</p>
+              )}
+              <a href="https://github.com/jaitak2121-spec/LunarLanding/blob/main/EXPERIMENTS.md">
+                Published protocol and measured results
+              </a>
             </section>
           </>
         )}
         {page === 6 && (
-          <section>
-            <h2>Inside an episode</h2>
-            <p className="loop">
-              Observation → policy → action → environment → reward
-            </p>
-            <label>
-              Explore a concept
-              <select value={term} onChange={(e) => G(e.target.value)}>
-                {Object.keys(glossary).map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            <h3>{term}</h3>
-            <p>{glossary[term]}</p>
-            <button onClick={() => P(1)}>Observe an episode</button>
-          </section>
+          <>
+            <section>
+              <h2>Inside an episode</h2>
+              <p className="loop">
+                Observation → policy → action → environment → reward
+              </p>
+              <label>
+                Explore a concept
+                <select value={term} onChange={(e) => G(e.target.value)}>
+                  {Object.keys(glossary).map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              <h3>{term}</h3>
+              <p>{glossary[term]}</p>
+              <Button onClick={() => P(1)}>Observe an episode</Button>
+            </section>
+            <EpisodeLesson episodes={replays} />
+          </>
         )}
       </main>
     </div>

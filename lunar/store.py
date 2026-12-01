@@ -9,6 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
 
+from .records import Record
 from .simulation import ENV
 
 
@@ -37,10 +38,9 @@ def records():
         for identifier, body in db.execute("SELECT id, body FROM records"):
             try:
                 record = json.loads(body)
-                if not isinstance(record, dict) or record.get("id") != identifier or not all(
-                    isinstance(record.get(key), str) for key in ("created", "kind", "status", "algorithm")
-                ) or not isinstance(record.get("config"), dict):
-                    raise ValueError("Invalid metadata")
+                Record.model_validate(record)
+                if record["id"] != identifier:
+                    raise ValueError("Record ID mismatch")
             except (TypeError, ValueError):
                 record = dict(id=identifier, kind="damaged record", status="unreadable",
                               algorithm="—", config={}, created="", versions={},
@@ -50,9 +50,14 @@ def records():
 
 
 def create(kind, algorithm, config):
-    revision = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent,
+                                capture_output=True, text=True)
+        revision = result.stdout.strip() or None
+    except OSError:
+        revision = None
     return dict(id=str(uuid4()), created=datetime.now(timezone.utc).isoformat(),
                 kind=kind, algorithm=algorithm, config=config, environment=ENV,
-                revision=revision.stdout.strip() or None, hardware=platform.platform(),
+                revision=revision, hardware=platform.platform(),
                 versions={p: version(p) for p in ("gymnasium","stable-baselines3","torch","numpy","box2d")},
                 status="running")

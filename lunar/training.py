@@ -77,6 +77,13 @@ class TrainingJob:
             torch.set_num_threads(1)
             with closing(Monitor(gym.make(ENV))) as env:
                 model = PPO("MlpPolicy", env, seed=run["config"]["seed"], device="cpu", n_steps=256)
+                run["config"].update(
+                    policy=type(model.policy).__name__, device=str(model.device), rollout_steps=model.n_steps,
+                    batch_size=model.batch_size, epochs=model.n_epochs, learning_rate=model.lr_schedule(1.0),
+                    gamma=model.gamma, gae_lambda=model.gae_lambda, clip_range=model.clip_range(1.0),
+                    entropy_coefficient=model.ent_coef, value_coefficient=model.vf_coef,
+                )
+                store.save(run)
                 model.learn(run["config"]["steps"], callback=Progress())
                 if cancel.is_set():
                     run["status"] = "stopped"

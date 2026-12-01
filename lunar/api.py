@@ -2,9 +2,7 @@ import asyncio
 import csv
 import io
 import json
-import statistics
-
-import numpy as np
+import sqlite3
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -12,7 +10,9 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 from gymnasium.error import Error as EnvironmentError
 from pydantic import BaseModel, Field
+from .evaluation import run_evaluation
 from .models import policy, available
+from .records import replay_frames
 
 from . import store
 from .simulation import episode, trajectory
@@ -40,11 +40,12 @@ async def environment_error(request, error):
         "Environment unavailable. Run uv sync --locked and check the Box2D installation."})
 
 
+@app.exception_handler(sqlite3.Error)
 @app.exception_handler(OSError)
 @app.exception_handler(MemoryError)
 async def resource_error(request, error):
     return JSONResponse(status_code=503, content={"detail":
-        "Operation could not finish. Check free memory, disk space and data directory permissions."})
+        "Operation could not finish. Check free memory, disk space and data directory permissions. Restore a database backup if damaged."})
 
 
 class Simulation(BaseModel):
@@ -125,13 +126,10 @@ def replay(identifier: UUID):
     if not path.exists():
         raise HTTPException(404, "Replay is missing.")
     try:
-        frames = json.loads(path.read_text())
-        if not isinstance(frames, list) or not frames or any(
-            not isinstance(frame, dict) or not {"step", "image", "observation", "reward"} <= frame.keys()
-            for frame in frames
-        ):
-            raise ValueError("Invalid frame")
-        return frames
+        frames = replay_frames.validate_json(path.read_bytes())
+        if frames[0].step != 0 or any(b.step <= a.step for a, b in zip(frames, frames[1:])):
+            raise ValueError("Invalid replay chronology")
+        return [frame.model_dump() for frame in frames]
     except (OSError, ValueError) as exc:
         raise HTTPException(422, "Replay damaged. Restore a backup or rerun this seed.") from exc
 
@@ -152,16 +150,7 @@ def stop():
 
 @app.post("/api/evaluate")
 def evaluate(config: Evaluation):
-    agent = policy(config.model)
-    run = store.create("evaluation", "PPO" if agent else "Random", config.model_dump(mode="json"))
-    scores = [episode(config.seed+i, agent)["reward"] for i in range(config.count)]
-    run.update(status="completed", scores=scores, mean=statistics.mean(scores),
-               sd=statistics.stdev(scores) if len(scores)>1 else None)
-    if len(scores) >= 10:
-        rng = np.random.default_rng(config.seed)
-        means = rng.choice(scores, size=(2000, len(scores)), replace=True).mean(axis=1)
-        run["mean_ci95"] = np.percentile(means, [2.5, 97.5]).tolist()
-    return store.save(run)
+    return run_evaluation(config.model_dump(mode="json"))
 
 
 @app.delete("/api/models/{identifier}")

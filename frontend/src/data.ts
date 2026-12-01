@@ -20,6 +20,9 @@ export type Run = {
   sd?: number;
   mean_ci95?: number[];
   bytes?: number;
+  parent?: string;
+  process_peak_mib?: number;
+  logs?: { at: string; message: string }[];
   checkpoint?: string;
   versions: Record<string, string>;
   reward?: number;
@@ -38,7 +41,22 @@ export async function request<T>(
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) throw Error((await r.text()).slice(0, 300));
+  if (!r.ok) {
+    const error = await r.json().catch(() => null);
+    const detail = error?.detail;
+    if (Array.isArray(detail)) {
+      throw Error(
+        detail
+          .map((issue) => issue.loc.slice(1).join(".") + " " + issue.msg)
+          .join(". "),
+      );
+    }
+    throw Error(
+      typeof detail === "string"
+        ? detail
+        : "Request failed. Check the backend connection and try again.",
+    );
+  }
   return r.json();
 }
 export const display = (n?: number | null) =>

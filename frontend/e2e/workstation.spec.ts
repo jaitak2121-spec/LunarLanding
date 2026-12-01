@@ -1,0 +1,144 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { Run } from "../src/data";
+
+test("record, replay, train, evaluate, export and remove a checkpoint", async ({
+  page,
+  request,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const getRuns = async (): Promise<Run[]> =>
+    (await request.get("/api/runs")).json();
+  const nav = async (name: string) =>
+    page
+      .getByRole("navigation")
+      .getByRole("button", { name, exact: true })
+      .click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await expect(
+    page.getByText("Backend connected", { exact: false }),
+  ).toBeVisible();
+  await nav("Simulation laboratory");
+  await button("Run simulation").click();
+  await expect(
+    page.getByRole("img", { name: /Gymnasium lander at step/ }),
+  ).toBeVisible();
+  const lander = page.getByRole("img", { name: /Gymnasium lander at step/ });
+  await expect
+    .poll(async () =>
+      Number((await lander.getAttribute("alt"))?.split(" ").pop()),
+    )
+    .toBeGreaterThanOrEqual(40);
+  await button("Pause").click();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+  const viewport = await page.locator(".viewport").boundingBox();
+  const image = await lander.boundingBox();
+  expect(image!.y + image!.height).toBeLessThanOrEqual(
+    viewport!.y + viewport!.height + 1,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("simulation.png"),
+    fullPage: true,
+  });
+  await page.getByLabel("Speed").selectOption("4");
+  await button("Play").click();
+  await expect(button("Replay")).toBeVisible();
+  const simulation = (await getRuns()).find((r) => r.kind === "simulation")!;
+  expect(simulation.config.seed).toBe(42);
+  await expect(page.locator(".metrics").first()).toContainText(
+    simulation.reward!.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+  );
+  await page.reload();
+  await nav("Simulation laboratory");
+  await page.getByLabel("Saved replay").selectOption(simulation.id);
+  await expect(button("Replay")).toBeVisible();
+  await button("Reset").click();
+  await expect(page.getByAltText("Gymnasium lander at step 0")).toBeVisible();
+
+  await nav("Training laboratory");
+  await page.getByLabel("Interaction budget").fill("4096");
+  await button("Start training").click();
+  await expect(
+    page.getByText("Final checkpoint saved and reloaded."),
+  ).toBeVisible();
+  const trained = (await getRuns()).find((r) => r.kind === "training")!;
+  expect(trained.status).toBe("completed");
+  await nav("Model library");
+  const card = page
+    .getByRole("article")
+    .filter({ hasText: trained.id.slice(0, 8) });
+  await card.getByRole("button", { name: "Run simulation" }).click();
+  await expect(
+    page.getByRole("img", { name: /Gymnasium lander at step/ }),
+  ).toBeVisible();
+  await button("Reset").click();
+  await nav("Experiment comparison");
+  await page.getByLabel("Seed", { exact: true }).fill("1000");
+  await page.getByLabel("Episodes", { exact: true }).fill("10");
+  for (const model of ["", trained.id]) {
+    await page.getByLabel("Policy").selectOption(model);
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/evaluate") && r.request().method() === "POST",
+    );
+    await button("Evaluate policy").click();
+    const result: Run = await (await response).json();
+    const summary = page
+      .locator("summary")
+      .filter({ hasText: result.id.slice(0, 8) });
+    await expect(summary).toContainText(
+      result.mean!.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+    );
+    await summary.click();
+    await expect(summary.locator("..")).toContainText("95% bootstrap interval");
+    await page.getByLabel("Inspect evaluation").selectOption(result.id);
+  }
+  await page.screenshot({
+    path: testInfo.outputPath("comparison.png"),
+    fullPage: true,
+  });
+  await nav("Research center");
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export JSON" }).click();
+  const exported: Run[] = JSON.parse(
+    await readFile((await (await download).path())!, "utf8"),
+  );
+  expect(exported.filter((r) => r.kind === "evaluation")).toHaveLength(2);
+  const csvDownload = page.waitForEvent("download");
+  await page.getByRole("link", { name: "CSV", exact: true }).click();
+  const csv = await readFile((await (await csvDownload).path())!, "utf8");
+  for (const run of exported) expect(csv).toContain(run.id);
+  await nav("Learning center");
+  await page.getByLabel("Recorded episode").selectOption(simulation.id);
+  await page.getByRole("slider", {name:"Recorded frame"}).press("End");
+  await expect(page.getByAltText("Recorded lander at step " + simulation.steps)).toBeVisible();
+  await page.getByLabel("Explore a concept").selectOption("Reward");
+  await expect(
+    page.getByRole("heading", { name: "Reward", exact: true }),
+  ).toBeVisible();
+  await nav("Training laboratory");
+  await page.getByLabel("Interaction budget").fill("1048576");
+  await button("Start training").click();
+  await button("Stop job").click();
+  await expect
+    .poll(async () => (await getRuns()).some((r) => r.status === "stopped"))
+    .toBe(true);
+  await nav("Model library");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await card.getByRole("button", { name: "Delete model" }).click();
+  await expect(card).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await card.getByRole("button", { name: "Delete model" }).click();
+  await expect(card).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await nav("Dashboard");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -19,3 +19,24 @@ npm run build
 ```
 
 If Box2D fails to import, sync the locked environment with Python 3.11 and launch the backend through uv. For headless rendering, set SDL_VIDEODRIVER=dummy before starting Uvicorn. If the dashboard reports a disconnected backend, check the Uvicorn terminal and confirm port 8000 matches the Vite proxy. If a checkpoint is unavailable or fails validation, restore it from a backup or train a fresh model.
+
+## Browser verification
+
+From frontend/, install the Chromium build used by Playwright and run the end-to-end test.
+
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
+
+The test builds the production frontend, serves it with Vite preview, and launches a real backend with a temporary data directory. It uses ports 15173 and 18083 and exercises live simulation, replay, training, model selection, evaluation, export and deletion. Keep these ports free. The ordinary development server can continue using its original ports.
+
+## Plot an exported report
+
+From the project root, render an evaluation figure using the optional pandas and Matplotlib dependencies.
+
+```sh
+uv run --locked --extra reports python -m lunar.report examples/experiment-records.json evaluation.png
+```
+
+Replace the input with the JSON file downloaded from the Research center or one of the bundled budget studies. Each marker represents one evaluation episode. The legend identifies its run and the horizontal axis identifies its seed.

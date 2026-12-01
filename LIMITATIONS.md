@@ -2,8 +2,8 @@
 
 LunarLander is an educational two-dimensional benchmark with simplified contact dynamics, discrete engines and unlimited fuel. All state variables and images are simulated. Its returns measure performance under the benchmark reward function. Physical spacecraft design and flight control are outside its scope.
 
-The live viewport samples every fourth physics step and the terminal step. Failed landings and leaving the viewport share a failure label. A cancelled live episode has no completed replay. Completed training jobs save their final checkpoint. Stopping a job retains recorded progress.
+The live viewport samples every fourth physics step and the terminal step. Failed landings and leaving the viewport share a failure label. A cancelled live episode has no completed replay. Completed training jobs save their final checkpoint. Stopping a job retains its recorded progress and any intermediate checkpoints already validated. Peak memory, when available, describes the entire backend process over its lifetime.
 
 The service is intended for a trusted local user with one server process. Resource limits cover training interactions, simultaneous training jobs and evaluation size. Replay files accumulate on disk. Keep the service bound to loopback. Training performance and bitwise reproducibility can vary with the software and hardware platform.
 
-A confidence interval over episodes from a single checkpoint conditions on that checkpoint. A small held-out seed set and short training budget limit conclusions about policy quality.
+A confidence interval over episodes from a single checkpoint conditions on that checkpoint. The published budget comparison covers 12 evaluation seeds and a single training seed at the two larger budgets. One successful landing demonstrates a trajectory. Estimating a success rate would require a separate outcome analysis over multiple episodes.

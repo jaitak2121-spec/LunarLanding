@@ -64,3 +64,24 @@ def test_model_integrity_and_corrupt_records(tmp_path, monkeypatch):
         with closing(store.connection()) as db, db:
             db.execute("INSERT INTO records VALUES ('damaged', '{')")
         assert any(r["status"]=="unreadable" for r in api.get("/api/runs").json())
+
+
+def test_invalid_saved_scores_and_observations_report_recovery(tmp_path, monkeypatch):
+    import json
+    from contextlib import closing
+    from lunar import store
+
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        result = api.post("/api/evaluate", json={"seed":7, "count":1}).json()
+        assert result["seconds"] >= 0 and result["sd"] is None
+        result["scores"] = ["corrupt"]
+        with closing(store.connection()) as db, db:
+            db.execute("UPDATE records SET body = ? WHERE id = ?", (json.dumps(result), result["id"]))
+        assert api.get("/api/export/json").json()[0]["status"] == "unreadable"
+        replay = api.post("/api/simulate", json={"seed":7}).json()
+        frames = replay["frames"]
+        frames[1]["observation"] = [1.0]
+        (tmp_path / (replay["id"] + ".json")).write_text(json.dumps(frames))
+        response = api.get("/api/replay/" + replay["id"])
+        assert response.status_code == 422 and "Restore" in response.json()["detail"]

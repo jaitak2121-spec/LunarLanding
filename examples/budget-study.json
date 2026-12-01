@@ -1,0 +1,94 @@
+{
+  "training": {
+    "id": "59d1bb01-ff87-44cf-ba73-af6be04bca51",
+    "created": "2026-12-01T06:18:35.291428+00:00",
+    "environment": "LunarLander-v3",
+    "hardware": "macOS-27.2.1-arm64-arm-64bit",
+    "revision": "5789669c456e395831f494a13015195a1acdb6be",
+    "versions": {
+      "gymnasium": "1.3.0",
+      "stable-baselines3": "2.9.2",
+      "torch": "2.15.0",
+      "numpy": "2.4.6",
+      "box2d": "2.3.10"
+    },
+    "algorithm": "PPO",
+    "config": {
+      "seed": 11,
+      "steps": 131072
+    },
+    "steps": 131072,
+    "seconds": 33.36884941700009,
+    "bytes": 149049,
+    "sha256": "51d4f8e39f5d3ee216c7666fb27898ac3d3a23cb0f8148d7815a11cf826b4ba8",
+    "status": "completed"
+  },
+  "evaluation": {
+    "id": "4f3a9952-e3bc-4d42-a5fa-e51d460a5a4b",
+    "created": "2026-12-01T06:19:08.715908+00:00",
+    "kind": "evaluation",
+    "algorithm": "PPO",
+    "config": {
+      "seed": 1000,
+      "model": "59d1bb01-ff87-44cf-ba73-af6be04bca51",
+      "count": 12
+    },
+    "environment": "LunarLander-v3",
+    "revision": "5789669c456e395831f494a13015195a1acdb6be",
+    "hardware": "macOS-27.2.1-arm64-arm-64bit",
+    "versions": {
+      "gymnasium": "1.3.0",
+      "stable-baselines3": "2.9.2",
+      "torch": "2.15.0",
+      "numpy": "2.4.6",
+      "box2d": "2.3.10"
+    },
+    "status": "completed",
+    "scores": [
+      -120.35030292604401,
+      -65.65230387604956,
+      -146.67637475026868,
+      -208.88600330114542,
+      -107.97303050058021,
+      -212.5797736241767,
+      -102.35661598953857,
+      -44.30689349083228,
+      -156.7532990758537,
+      -29.239538869877464,
+      -98.10430375778172,
+      -203.8423938916688
+    ],
+    "mean": -124.72673617115143,
+    "sd": 62.63289405716069,
+    "mean_ci95": [
+      -159.54178510684187,
+      -91.2729635815826
+    ]
+  },
+  "simulation": {
+    "id": "993e4c20-0e16-4980-bdf6-f2914ab67bba",
+    "created": "2026-12-01T06:19:09.382609+00:00",
+    "kind": "simulation",
+    "algorithm": "PPO",
+    "config": {
+      "seed": 1000,
+      "model": "59d1bb01-ff87-44cf-ba73-af6be04bca51"
+    },
+    "environment": "LunarLander-v3",
+    "revision": "5789669c456e395831f494a13015195a1acdb6be",
+    "hardware": "macOS-27.2.1-arm64-arm-64bit",
+    "versions": {
+      "gymnasium": "1.3.0",
+      "stable-baselines3": "2.9.2",
+      "torch": "2.15.0",
+      "numpy": "2.4.6",
+      "box2d": "2.3.10"
+    },
+    "status": "completed",
+    "seed": 1000,
+    "steps": 276,
+    "reward": -120.35030292604401,
+    "outcome": "Failed",
+    "fps": 50
+  }
+}
