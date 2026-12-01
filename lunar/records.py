@@ -46,7 +46,7 @@ class Record(Fields):
     mean_ci95: Annotated[list[FiniteFloat], Field(min_length=2, max_length=2)] | None = None
     scores: list[FiniteFloat] | None = None
     landings: int | None = Field(default=None, ge=0)
-    outcomes: list[Literal["Landed", "Failed", "Time limit", "Crash landing", "Off-pad touchdown"]] | None = None
+    outcomes: list[Literal["Landed", "Failed", "Time limit", "Crash landing", "Off-pad touchdown", "Out of bounds", "Unstable attitude"]] | None = None
     episodes: list[RewardSample] | None = None
     logs: list[LogEntry] | None = None
     checkpoints: list[str] | None = None

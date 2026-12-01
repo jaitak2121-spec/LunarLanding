@@ -12,6 +12,21 @@ Open **3D Moon laboratory → Fly 3D episode**. The published policy and seed 30
 
 The 3D test range integrates a free rigid body under 1.625 m/s² gravity with four foot contacts. The actor was initialized from 8,791 simulated demonstration steps and then refined by PPO. The selected checkpoint, after 65,536 PPO interactions, landed in **46 of 50** held-out episodes. The random baseline landed in **0 of 50** on the same seeds. This is a controlled first-contact landing metric. [Measured 3D results](examples/moon-3d-study.json) · [Physics implementation](lunar/moon.py) · [3D limitations](LIMITATIONS.md#3d-benchmark)
 
+### Explore every flight outcome
+
+In **3D Moon laboratory**, pick an entry under **Scenario preset**, then click **Fly 3D episode**. Completed episodes appear under **Saved 3D replay**. Open **Flight parameters** to edit the starting position, velocity, and attitude. Select **Fixed controls** to hold a throttle setting and roll, pitch, and yaw commands for the whole flight.
+
+| Preset | What the simulation tests |
+| --- | --- |
+| Landed | The published PPO policy flies its seeded approach. |
+| Crash landing | Random actions lead to a terrain impact outside the approach limits. |
+| Off-pad touchdown | A gentle descent contacts the terrain beyond the pad safety margin. |
+| Out of bounds | Lateral drift takes the lander beyond the test area. |
+| Unstable attitude | A sustained roll command exceeds the attitude limit while airborne. |
+| Time limit | Balanced thrust keeps an upright lander airborne for 200 steps. |
+
+Scenario controls set the initial state and the commands sent to MuJoCo. The engine determines the outcome. The grayscale regolith texture, small rocks outside the test area, and lighting are visual details on the procedural terrain. Policy evaluation uses standard seeded starts.
+
 ## What you can do
 
 - **Watch a decision unfold.** Run a seeded episode, pause to inspect the lander’s eight observed state values, then replay the trajectory. Use the native 2D renderer or orbit the same terrain and lander in Three.js.

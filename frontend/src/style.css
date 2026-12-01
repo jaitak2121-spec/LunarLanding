@@ -439,3 +439,24 @@ pre {
   border-left: 2px solid #ff875c;
   padding-left: 10px;
 }
+
+.moon-conditions {
+  border: 1px solid #314158;
+  border-radius: 5px;
+  padding: 10px 12px;
+}
+.moon-conditions summary {
+  font-weight: 600;
+}
+.moon-conditions .moon-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.moon-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}

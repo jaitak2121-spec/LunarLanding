@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { regolithTexture } from "./lunarMaterial";
+import type {
+  FixedControls,
+  InitialConditions,
+  MoonScenario,
+} from "./MoonConditions";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 export type MoonFrame = {
@@ -17,6 +23,9 @@ export type MoonTerrain = {
   pad: number;
   height: number[];
   demo_seed: number | null;
+  scenarios: MoonScenario[];
+  initial_defaults: InitialConditions;
+  control_defaults: FixedControls;
   published: { steps: number; config: { seed: number } } | null;
 };
 
@@ -27,7 +36,7 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x03070e);
+  scene.background = new THREE.Color(0x010205);
   const camera = new THREE.PerspectiveCamera(44, 1, 0.05, 80);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
@@ -36,15 +45,15 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   controls.maxDistance = 16;
   controls.maxPolarAngle = Math.PI * 0.48;
   function reset() {
-    camera.position.set(4.5, -6, 3.6);
+    camera.position.set(4.1, -5.8, 2.9);
     controls.target.set(0, 0, 0.7);
     controls.update();
   }
   reset();
 
-  scene.add(new THREE.HemisphereLight(0xc8dbfa, 0x4a4135, 1.35));
-  const sun = new THREE.DirectionalLight(0xffe9c2, 3.4);
-  sun.position.set(-5, -4, 7);
+  scene.add(new THREE.HemisphereLight(0xced9ee, 0x46464d, 0.68));
+  const sun = new THREE.DirectionalLight(0xfff7ec, 3.2);
+  sun.position.set(-7, -4, 4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, {
@@ -59,20 +68,14 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   scene.add(sun);
 
   const points: number[] = [];
-  const colors: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   const spacing = (2 * terrain.size) / (terrain.grid - 1);
-  const color = new THREE.Color();
   terrain.height.forEach((height, index) => {
     const x = index % terrain.grid,
       y = Math.floor(index / terrain.grid);
     points.push(x * spacing - terrain.size, y * spacing - terrain.size, height);
-    const brightness =
-      0.24 +
-      0.055 * Math.sin(x * 1.9 + y * 0.91) +
-      0.022 * Math.cos(y * 2.8 - x * 0.8);
-    color.setRGB(brightness, brightness * 0.97, brightness * 0.9);
-    colors.push(color.r, color.g, color.b);
+    uvs.push(x / (terrain.grid - 1), y / (terrain.grid - 1));
     if (x && y) {
       const corner = index - terrain.grid - 1;
       indices.push(corner, corner + 1, index, corner, index, index - 1);
@@ -80,19 +83,49 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   });
   const mesh = new THREE.BufferGeometry();
   mesh.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  mesh.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  mesh.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   mesh.setIndex(indices);
   mesh.computeVertexNormals();
+  const texture = regolithTexture();
   const ground = new THREE.Mesh(
     mesh,
     new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: true,
+      color: texture ? 0xefeced : 0x77777e,
+      map: texture,
+      bumpMap: texture,
+      bumpScale: 0.045,
       roughness: 1,
     }),
   );
   ground.receiveShadow = true;
   scene.add(ground);
+
+  const stone = new THREE.DodecahedronGeometry(1, 0);
+  const stoneMaterial = new THREE.MeshStandardMaterial({
+    color: 0x807d7a,
+    flatShading: true,
+    roughness: 1,
+  });
+  for (let i = 0; i < 56; i++) {
+    const angle = i * 2.399963;
+    const radius = 3.6 + ((i * 13) % 23) / 8;
+    const x = Math.cos(angle) * radius,
+      y = Math.sin(angle) * radius;
+    const row = Math.round((y + terrain.size) / spacing);
+    const column = Math.round((x + terrain.size) / spacing);
+    const scale = 0.035 + ((i * 17) % 19) / 165;
+    const rock = new THREE.Mesh(stone, stoneMaterial);
+    rock.position.set(
+      x,
+      y,
+      terrain.height[row * terrain.grid + column] + scale * 0.2,
+    );
+    rock.rotation.set(i * 0.91, i * 1.15, angle);
+    rock.scale.set(scale * 1.25, scale, scale * 0.75);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    scene.add(rock);
+  }
 
   const pad = new THREE.Mesh(
     new THREE.RingGeometry(terrain.pad - 0.025, terrain.pad, 80),
@@ -233,13 +266,16 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
       observer.disconnect();
       controls.dispose();
       const materials = new Set<THREE.Material>();
+      const geometries = new Set<THREE.BufferGeometry>();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-          object.geometry.dispose();
+          geometries.add(object.geometry);
           materials.add(object.material);
         }
       });
+      geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
+      texture?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
     },

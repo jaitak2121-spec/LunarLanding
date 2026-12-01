@@ -2,6 +2,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { request, display, type Run } from "./data";
 import { Button } from "./components/ui/button";
 import type { MoonFrame, MoonTerrain } from "./MoonScene";
+import {
+  MoonConditions,
+  type FixedControls,
+  type InitialConditions,
+  type MoonScenario,
+} from "./MoonConditions";
 
 export const MOON = "MoonLander3D-v1";
 const MoonScene = lazy(() => import("./MoonScene"));
@@ -20,6 +26,9 @@ export default function MoonLab({
   const [busy, setBusy] = useState(false);
   const [selected, select] = useState<string>();
   const [flightSeed, setSeed] = useState<number>();
+  const [scenarioId, setScenarioId] = useState("");
+  const [initial, setInitial] = useState<InitialConditions | null>(null);
+  const [fixed, setFixed] = useState<FixedControls>();
   const [speed, setSpeed] = useState(1);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -79,12 +88,16 @@ export default function MoonLab({
     setIndex(0);
     setPlaying(true);
   }
-  function fly(flightSeed: number, identifier: string | null) {
-    void act(async () =>
-      play(
-        await request("moon/simulate", { seed: flightSeed, model: identifier }),
-      ),
-    );
+  const controls = fixed ?? terrain?.control_defaults;
+  function fly(config: MoonScenario["config"]) {
+    void act(async () => play(await request("moon/simulate", config)));
+  }
+  function useScenario(scenario: MoonScenario) {
+    setScenarioId(scenario.id);
+    select(scenario.config.model ?? "");
+    setSeed(scenario.config.seed);
+    setInitial(scenario.config.initial);
+    setFixed(scenario.config.controls);
   }
 
   const crash = last && flight?.outcome === "Crash landing";
@@ -114,15 +127,41 @@ export default function MoonLab({
         )}
         <div className="controls">
           <label>
+            Scenario preset
+            <select
+              value={scenarioId}
+              disabled={!terrain || busy}
+              onChange={(event) => {
+                const preset = terrain?.scenarios.find(
+                  (item) => item.id === event.target.value,
+                );
+                if (preset) useScenario(preset);
+              }}
+            >
+              <option value="" disabled>
+                Choose a flight case
+              </option>
+              {terrain?.scenarios?.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.outcome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Flight policy
             <select
               value={model}
-              onChange={(event) => select(event.target.value)}
+              onChange={(event) => {
+                select(event.target.value);
+                setScenarioId("");
+              }}
             >
               {terrain?.published && (
                 <option value="published">Published 3D PPO</option>
               )}
               <option value="">Random baseline</option>
+              <option value="fixed">Fixed controls</option>
               {checkpoints.map((record) => (
                 <option key={record.id} value={record.id}>
                   PPO · {record.id.slice(0, 8)}
@@ -136,21 +175,30 @@ export default function MoonLab({
               value={seed}
               min="0"
               type="number"
-              onChange={(e) => setSeed(Number(e.target.value))}
+              onChange={(e) => {
+                setSeed(Number(e.target.value));
+                setScenarioId("");
+              }}
             />
           </label>
           <Button
-            disabled={!online || !terrain || busy}
-            onClick={() => fly(seed, model || null)}
+            disabled={!online || !controls || busy}
+            onClick={() =>
+              controls && fly({ seed, model: model || null, initial, controls })
+            }
           >
             Fly 3D episode
           </Button>
           <Button
             disabled={!online || !terrain || busy}
             onClick={() => {
-              select("");
-              setSeed(42);
-              fly(42, null);
+              const preset = terrain?.scenarios.find(
+                (item) => item.id === "crash",
+              );
+              if (preset) {
+                useScenario(preset);
+                fly(preset.config);
+              }
             }}
           >
             Show crash landing
@@ -180,6 +228,21 @@ export default function MoonLab({
             </select>
           </label>
         </div>
+        {terrain && controls && (
+          <MoonConditions
+            initial={initial}
+            defaults={terrain.initial_defaults}
+            changeInitial={(value) => {
+              setInitial(value);
+              setScenarioId("");
+            }}
+            fixed={model === "fixed" ? controls : null}
+            changeFixed={(value) => {
+              setFixed(value);
+              setScenarioId("");
+            }}
+          />
+        )}
         <div className="controls">
           <Button
             disabled={!flight}
@@ -251,6 +314,21 @@ export default function MoonLab({
             </div>
           ))}
         </div>
+        {last && flight?.outcome === "Out of bounds" && (
+          <p role="status">
+            The lander left the test range before touching down.
+          </p>
+        )}
+        {last && flight?.outcome === "Unstable attitude" && (
+          <p role="status">
+            The lander tilted more than 60° before touching down.
+          </p>
+        )}
+        {last && flight?.outcome === "Time limit" && (
+          <p role="status">
+            The lander stayed airborne through the 200-step limit.
+          </p>
+        )}
         {terminalContact?.reason && (
           <p role="status" className={crash ? "moon-impact" : undefined}>
             {terminalContact.reason} Contact speed was{" "}
@@ -323,8 +401,8 @@ export default function MoonLab({
       <section>
         <h2>Evaluate on a seed range</h2>
         <p>
-          Evaluates the selected flight policy. Use the same seed range for PPO
-          and the random baseline.
+          Evaluates PPO or random actions on standard seeded starts. Use the
+          same seed range to compare policies.
         </p>
         <div className="controls">
           <label>
@@ -347,7 +425,7 @@ export default function MoonLab({
             />
           </label>
           <Button
-            disabled={!online || busy}
+            disabled={!online || busy || model === "fixed"}
             onClick={() =>
               void act(async () => {
                 await request("moon/evaluate", {

@@ -76,7 +76,20 @@ class MoonLander(gym.Env):
         tilt = self.np_random.uniform(-.12, .12, 3)
         self.data.qpos[3:] = np.r_[1, tilt] / np.linalg.norm(np.r_[1, tilt])
         self.data.qvel[:3] = self.np_random.uniform(-.22, .22, 3)
+        initial = (options or {}).get("initial")
+        if initial is not None:
+            self.data.qpos[:3] = [initial[axis] for axis in ("x", "y", "z")]
+            self.data.qvel[:3] = [initial[axis] for axis in ("vx", "vy", "vz")]
+            mujoco.mju_euler2Quat(
+                self.data.qpos[3:],
+                np.radians([initial[axis] for axis in ("roll", "pitch", "yaw")]),
+                "xyz",
+            )
+            if np.linalg.norm(self.data.qpos[:2]) >= 3:
+                raise ValueError("Start within 3 m of the center of the test range.")
         mujoco.mj_forward(self.model, self.data)
+        if initial is not None and self.data.ncon:
+            raise ValueError("The starting pose touches the terrain. Raise the altitude or reduce the tilt.")
         self.steps = 0
         self.previous = self.potential()
         return self.observe(), {}
@@ -126,9 +139,11 @@ class MoonLander(gym.Env):
                                      horizontal_speed=speed, reason=reason)
                 break
         self.steps += 1
-        if not outcome and (np.linalg.norm(self.data.qpos[:2]) > 3 or
-                            self.data.qpos[2] > 4 or self.data.xmat[1, 8] < .5):
-            outcome = "Failed"
+        if outcome is None:
+            if np.linalg.norm(self.data.qpos[:2]) > 3 or self.data.qpos[2] > 4:
+                outcome = "Out of bounds"
+            elif self.data.xmat[1, 8] < .5:
+                outcome = "Unstable attitude"
         terminated = outcome is not None
         truncated = self.steps >= STEP_LIMIT and not terminated
         potential = self.potential()
@@ -150,9 +165,9 @@ class MoonLander(gym.Env):
                 "rotation": self.data.qpos[3:].tolist(), "velocity": self.data.qvel[:3].tolist()}
 
 
-def moon_episode(seed, policy=None, record=False):
+def moon_episode(seed, policy=None, record=False, initial=None):
     with closing(MoonLander()) as env:
-        observation, _ = env.reset(seed=seed)
+        observation, _ = env.reset(seed=seed, options={"initial": initial})
         env.action_space.seed(seed)
         frames = [dict(env.frame(), reward=0, throttle=None)] if record else []
         total = 0.0

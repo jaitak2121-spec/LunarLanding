@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
+import numpy as np
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, FiniteFloat, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter
 
 from . import store
 from .evaluation import run_evaluation
@@ -19,13 +21,60 @@ router = APIRouter(prefix="/api/moon")
 WEIGHTS = Path(__file__).with_name("moon_data") / "policy.json"
 
 
-class Flight(BaseModel):
+class PolicyInput(BaseModel):
     seed: int = Field(default=1000, ge=0, le=2**31-1)
     model: UUID | Literal["published"] | None = None
 
 
-class Evaluation(Flight):
+class InitialConditions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: FiniteFloat = Field(default=0, ge=-2.9, le=2.9)
+    y: FiniteFloat = Field(default=0, ge=-2.9, le=2.9)
+    z: FiniteFloat = Field(default=1.5, ge=.45, le=3.8)
+    vx: FiniteFloat = Field(default=0, ge=-2, le=2)
+    vy: FiniteFloat = Field(default=0, ge=-2, le=2)
+    vz: FiniteFloat = Field(default=0, ge=-2, le=2)
+    roll: FiniteFloat = Field(default=0, ge=-25, le=25)
+    pitch: FiniteFloat = Field(default=0, ge=-25, le=25)
+    yaw: FiniteFloat = Field(default=0, ge=-180, le=180)
+
+
+class FixedControls(BaseModel):
+    throttle: FiniteFloat = Field(default=.5, ge=0, le=1)
+    roll: FiniteFloat = Field(default=0, ge=-1, le=1)
+    pitch: FiniteFloat = Field(default=0, ge=-1, le=1)
+    yaw: FiniteFloat = Field(default=0, ge=-1, le=1)
+
+    def action(self):
+        return np.array([2*self.throttle - 1, self.roll, self.pitch, self.yaw], dtype=np.float32)
+
+
+class Flight(PolicyInput):
+    model: UUID | Literal["published", "fixed"] | None = None
+    initial: InitialConditions | None = None
+    controls: FixedControls = Field(default_factory=FixedControls)
+
+
+class Evaluation(PolicyInput):
     count: int = Field(default=20, ge=1, le=100)
+
+
+def scenarios(demo_seed):
+    fixed = dict(seed=42, model="fixed")
+    examples = [
+        ("crash", "Crash landing", Flight(seed=42)),
+        ("off-pad", "Off-pad touchdown", Flight(
+            **fixed, initial=InitialConditions(x=1.15, z=.68), controls=FixedControls(throttle=.39))),
+        ("boundary", "Out of bounds", Flight(
+            **fixed, initial=InitialConditions(x=1.45, z=2.3, vx=.85))),
+        ("attitude", "Unstable attitude", Flight(
+            **fixed, initial=InitialConditions(z=2.8, roll=20), controls=FixedControls(roll=1))),
+        ("timeout", "Time limit", Flight(**fixed, initial=InitialConditions(z=1.5))),
+    ]
+    if demo_seed is not None:
+        examples.insert(0, ("landing", "Landed", Flight(seed=demo_seed, model="published")))
+    return [{"id": identifier, "outcome": outcome, "config": flight.model_dump(mode="json")}
+            for identifier, outcome, flight in examples]
 
 
 class Training(BaseModel):
@@ -65,7 +114,8 @@ def resolve(identifier):
 def scene():
     training, demo_seed, _ = published() if WEIGHTS.exists() else (None, None, None)
     return {"size": SIZE, "grid": GRID, "pad": PAD, "height": surface().ravel().tolist(),
-            "published": training, "demo_seed": demo_seed}
+            "published": training, "demo_seed": demo_seed, "scenarios": scenarios(demo_seed),
+            "initial_defaults": InitialConditions().model_dump(), "control_defaults": FixedControls().model_dump()}
 
 
 @router.post("/train", status_code=202)
@@ -78,9 +128,19 @@ def train(config: Training):
 
 @router.post("/simulate")
 def simulate(config: Flight):
-    agent = resolve(config.model)
-    run = store.create("simulation", "PPO" if agent else "Random", config.model_dump(mode="json"), MOON)
-    result = moon_episode(config.seed, agent, record=True)
+    if config.model == "fixed":
+        action = config.controls.action()
+        agent = lambda _: action
+        algorithm = "Fixed controls"
+    else:
+        agent = resolve(config.model)
+        algorithm = "PPO" if agent else "Random"
+    run = store.create("simulation", algorithm, config.model_dump(mode="json"), MOON)
+    try:
+        result = moon_episode(config.seed, agent, record=True,
+                              initial=config.initial.model_dump() if config.initial else None)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     frames = result.pop("frames")
     path = store.root() / (run["id"] + ".moon.json")
     path.write_text(json.dumps(frames, allow_nan=False))

@@ -312,3 +312,46 @@ test("shows a simulated terrain impact and saves it for replay", async ({
     page.getByRole("combobox", { name: "Saved 3D replay" }),
   ).toHaveValue(flight.id);
 });
+
+test("runs each scenario and recalculates the outcome for custom controls", async ({
+  page,
+  request,
+}, testInfo) => {
+  const scene = await (await request.get("/api/moon/scene")).json();
+  await page.goto("/?lab=moon");
+  const scenario = page.getByRole("combobox", { name: "Scenario preset" });
+  const launch = page.getByRole("button", {
+    name: "Fly 3D episode",
+    exact: true,
+  });
+  async function flyAndCheck(expected: string) {
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith("/api/moon/simulate") && r.ok(),
+    );
+    await launch.click();
+    const run = await (await response).json();
+    await page.getByRole("slider", { name: "3D flight timeline" }).press("End");
+    await expect(page.locator(".moon-metrics")).toContainText(expected);
+    expect(run.outcome).toBe(expected);
+    return run;
+  }
+  for (const preset of scene.scenarios) {
+    await scenario.selectOption(preset.id);
+    await flyAndCheck(preset.outcome);
+    if (preset.id === "landing")
+      await page.screenshot({
+        path: testInfo.outputPath("moon-surface.png"),
+        fullPage: true,
+      });
+  }
+  await page.getByText("Flight parameters", { exact: true }).click();
+  await page
+    .getByRole("spinbutton", { name: "Starting altitude (m)", exact: true })
+    .fill("1.80");
+  await page
+    .getByRole("spinbutton", { name: "Fixed throttle (%)", exact: true })
+    .fill("0");
+  const custom = await flyAndCheck("Crash landing");
+  expect(custom.frames[0].position[2]).toBe(1.8);
+  expect(custom.config.controls.throttle).toBe(0);
+});

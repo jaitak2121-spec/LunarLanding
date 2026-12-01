@@ -64,3 +64,25 @@ def test_moon_api_training_evaluation_and_replay(tmp_path, monkeypatch):
         scored = api.post("/api/moon/evaluate", json={"model":identifier,"seed":9000,"count":3}).json()
         assert len(scored["scores"]) == len(scored["outcomes"]) == 3
         assert scored["landings"] == scored["outcomes"].count("Landed")
+
+
+def test_scenario_presets_and_initial_overrides(tmp_path, monkeypatch):
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        scene = api.get("/api/moon/scene").json()
+        assert {preset["id"] for preset in scene["scenarios"]} == {
+            "landing", "crash", "off-pad", "boundary", "attitude", "timeout",
+        }
+        for preset in scene["scenarios"]:
+            flight = api.post("/api/moon/simulate", json=preset["config"]).json()
+            assert flight["outcome"] == preset["outcome"], flight
+            assert flight["frames"][-1]["step"] == flight["steps"]
+            if preset["config"]["initial"] is not None:
+                initial = preset["config"]["initial"]
+                assert flight["frames"][0]["position"] == [initial[axis] for axis in ("x", "y", "z")]
+
+        custom = {"model": "fixed", "initial": {"z": 1.8}, "controls": {"throttle": 0}}
+        assert api.post("/api/moon/simulate", json=custom).json()["outcome"] == "Crash landing"
+        custom["initial"]["x"] = custom["initial"]["y"] = 2.8
+        assert api.post("/api/moon/simulate", json=custom).status_code == 422
+        assert api.post("/api/moon/simulate", json={"controls": {"throttle": 1.1}}).status_code == 422
