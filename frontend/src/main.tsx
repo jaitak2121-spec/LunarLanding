@@ -1,7 +1,6 @@
 import React, {
   lazy,
   Suspense,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -31,6 +30,8 @@ import {
   Legend,
 } from "recharts";
 import { request, display, type Run, type Frame } from "./data";
+import { Showcase, ReplayOptions } from "./Showcase";
+import EpisodeViewport from "./EpisodeViewport";
 import { EpisodeLesson } from "./EpisodeLesson";
 import { Comparison } from "./Comparison";
 import { Button } from "./components/ui/button";
@@ -143,6 +144,25 @@ function App() {
     [playing, A] = useState(false),
     [speed, V] = useState(1),
     [term, G] = useState("Agent");
+  const [examples, setExamples] = useState<Run[]>([]);
+  const [showcaseError, setShowcaseError] = useState("");
+  useEffect(() => {
+    if (!online) return;
+    let current = true;
+    request<Run[]>("showcase")
+      .then((data) => {
+        if (current) {
+          setExamples(data);
+          setShowcaseError("");
+        }
+      })
+      .catch((error) => {
+        if (current) setShowcaseError(String(error));
+      });
+    return () => {
+      current = false;
+    };
+  }, [online]);
   const liveSocket = useRef<WebSocket | null>(null);
   const [live, setLive] = useState(false);
   useEffect(
@@ -253,6 +273,17 @@ function App() {
     I(0);
     A(true);
   }
+  function playRecording(run: Run) {
+    endLive();
+    A(false);
+    void act(async () => {
+      const source = examples.some((r) => r.id === run.id)
+        ? "showcase"
+        : "replay";
+      load(run, await request<Frame[]>(source + "/" + run.id));
+      P(1);
+    });
+  }
   function endLive() {
     const ws = liveSocket.current;
     liveSocket.current = null;
@@ -301,47 +332,13 @@ function App() {
       }
     };
   }
-  const [viewMode, setViewMode] = useState("3d");
-  const [graphicsFailed, setGraphicsFailed] = useState(false);
-  const graphicsFallback = useCallback(() => setGraphicsFailed(true), []);
-  const firstFrame = frames[0];
-  const has3D = Boolean(
-    firstFrame?.scene && firstFrame.geometry && frame?.geometry,
-  );
-  const nativeFrame = frame && (
-    <img
-      src={"data:image/webp;base64," + frame.image}
-      alt={"Gymnasium lander at step " + frame.step}
-    />
-  );
   const playback = (
     <section>
       <header>
         <h2>Simulation viewport</h2>
         <small>LunarLander-v3</small>
       </header>
-      <div className="viewport">
-        {frame ? (
-          has3D && viewMode === "3d" && !graphicsFailed ? (
-            <Suspense fallback={nativeFrame}>
-              <LanderScene
-                layout={firstFrame.scene!}
-                initial={firstFrame.geometry!}
-                frame={frame}
-                onFailure={graphicsFallback}
-              />
-            </Suspense>
-          ) : (
-            nativeFrame
-          )
-        ) : (
-          <div>
-            <Orbit aria-hidden="true" size={58} strokeWidth={1} />
-            <h3>Ready for an episode</h3>
-            <p>Launch a policy to view its trajectory.</p>
-          </div>
-        )}
-      </div>
+      <EpisodeViewport first={frames[0]} frame={frame} />
       <div className="controls">
         <Button disabled={busy || !online} onClick={() => simulate()}>
           Run simulation
@@ -373,18 +370,6 @@ function App() {
           Reset
         </Button>
         <label>
-          View mode
-          <select
-            value={has3D && !graphicsFailed ? viewMode : "2d"}
-            onChange={(e) => setViewMode(e.target.value)}
-          >
-            <option value="3d" disabled={!has3D || graphicsFailed}>
-              3D terrain
-            </option>
-            <option value="2d">Native 2D</option>
-          </select>
-        </label>
-        <label>
           Speed
           <select value={speed} onChange={(e) => V(+e.target.value)}>
             {[0.5, 1, 2, 4].map((v) => (
@@ -393,11 +378,6 @@ function App() {
           </select>
         </label>
       </div>
-      {graphicsFailed && (
-        <small role="status">
-          WebGL is unavailable. Showing the native view.
-        </small>
-      )}
       <Metrics
         items={[
           ["Step", frame?.step ?? "—"],
@@ -484,6 +464,12 @@ function App() {
                 ["Latest evaluation mean", display(evaluations[0]?.mean)],
               ]}
             />
+            <Showcase
+              examples={examples}
+              play={playRecording}
+              busy={busy}
+              error={showcaseError}
+            />
             {playback}
             <section>
               <header>
@@ -503,19 +489,14 @@ function App() {
                 <select
                   value={current?.id ?? ""}
                   onChange={(e) => {
-                    const r = replays.find((r) => r.id === e.target.value);
-                    if (r) {
-                      endLive();
-                      act(async () => load(r, await request("replay/" + r.id)));
-                    }
+                    const r = [...examples, ...replays].find(
+                      (r) => r.id === e.target.value,
+                    );
+                    if (r) playRecording(r);
                   }}
                 >
                   <option value="">Select episode</option>
-                  {replays.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.id.slice(0, 8)} · {r.outcome}
-                    </option>
-                  ))}
+                  <ReplayOptions local={replays} examples={examples} />
                 </select>
               </label>
             </div>
@@ -897,7 +878,7 @@ function App() {
               <p>{glossary[term]}</p>
               <Button onClick={() => P(1)}>Observe an episode</Button>
             </section>
-            <EpisodeLesson episodes={replays} />
+            <EpisodeLesson episodes={replays} examples={examples} />
           </>
         )}
       </main>

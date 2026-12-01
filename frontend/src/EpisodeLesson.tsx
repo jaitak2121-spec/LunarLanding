@@ -1,3 +1,5 @@
+import { ReplayOptions } from "./Showcase";
+import EpisodeViewport from "./EpisodeViewport";
 import { useEffect, useState } from "react";
 import { display, request, type Run, type Frame } from "./data";
 
@@ -8,20 +10,30 @@ const actionNames = [
   "Fire right engine",
 ];
 
-export function EpisodeLesson({ episodes }: { episodes: Run[] }) {
+export function EpisodeLesson({
+  episodes,
+  examples = [],
+}: {
+  episodes: Run[];
+  examples?: Run[];
+}) {
   const [selected, select] = useState("");
-  const run = episodes.find((r) => r.id === selected) ?? episodes[0];
+  const run =
+    [...episodes, ...examples].find((r) => r.id === selected) ??
+    episodes[0] ??
+    examples[0];
   const [frames, setFrames] = useState<Frame[]>([]);
   const [position, seek] = useState(0);
   const [error, setError] = useState("");
   const id = run?.id;
+  const source = examples.some((r) => r.id === id) ? "showcase" : "replay";
   useEffect(() => {
     let current = true;
     setFrames([]);
     seek(0);
     setError("");
     if (id)
-      request<Frame[]>("replay/" + id)
+      request<Frame[]>(source + "/" + id)
         .then((data) => {
           if (current) setFrames(data);
         })
@@ -31,7 +43,7 @@ export function EpisodeLesson({ episodes }: { episodes: Run[] }) {
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, source]);
   const frame = frames[position];
   const previous = frames[position - 1];
   return (
@@ -47,21 +59,14 @@ export function EpisodeLesson({ episodes }: { episodes: Run[] }) {
           <label>
             Recorded episode
             <select value={id} onChange={(e) => select(e.target.value)}>
-              {episodes.map((r) => (
-                <option value={r.id} key={r.id}>
-                  {r.algorithm} · seed {r.config.seed} · {r.id.slice(0, 8)}
-                </option>
-              ))}
+              <ReplayOptions local={episodes} examples={examples} />
             </select>
           </label>
           {error && <p role="alert">{error}</p>}
           {frame ? (
             <div className="episode-lesson">
               <figure>
-                <img
-                  src={"data:image/webp;base64," + frame.image}
-                  alt={"Recorded lander at step " + frame.step}
-                />
+                <EpisodeViewport frame={frame} first={frames[0]} />
                 <figcaption>
                   Step {frame.step} · {run.algorithm} policy
                 </figcaption>

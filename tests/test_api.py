@@ -96,4 +96,24 @@ def test_legacy_native_only_replays(tmp_path, monkeypatch):
         old_frames = [{key: value for key, value in frame.items() if key not in {"scene", "geometry"}}
                       for frame in simulation["frames"]]
         (tmp_path / (simulation["id"] + ".json")).write_text(json.dumps(old_frames))
+        assert api.get("/api/replay/" + simulation["id"]).json() == simulation["frames"]
+        old_frames[1]["reward"] += 1
+        (tmp_path / (simulation["id"] + ".json")).write_text(json.dumps(old_frames))
         assert api.get("/api/replay/" + simulation["id"]).json() == old_frames
+
+
+def test_bundled_showcase_is_independent_of_workspace_records(tmp_path, monkeypatch):
+    from lunar.records import replay_frames
+
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        rows = api.get("/api/showcase").json()
+        assert {r["outcome"] for r in rows} == {"Landed", "Failed", "Time limit"}
+        assert api.get("/api/showcase/missing").status_code == 404
+        for r in rows:
+            frames = replay_frames.validate_python(api.get("/api/showcase/" + r["id"]).json())
+            assert frames[0].scene and all(frame.geometry for frame in frames)
+            assert frames[-1].step == r["steps"] and frames[-1].reward == r["reward"]
+            if r["outcome"] == "Time limit":
+                assert r["steps"] == 1000
+        assert api.get("/api/runs").json() == []

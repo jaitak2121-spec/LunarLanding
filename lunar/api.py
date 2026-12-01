@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from .evaluation import run_evaluation
 from .models import policy, available
 from .records import replay_frames
+from .replays import recover_geometry, router as showcase_router
 
 from . import store
 from .simulation import episode, trajectory
@@ -32,6 +33,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="LunarLand AI", lifespan=lifespan)
+app.include_router(showcase_router)
 
 
 @app.exception_handler(EnvironmentError)
@@ -129,7 +131,7 @@ def replay(identifier: UUID):
         frames = replay_frames.validate_json(path.read_bytes())
         if frames[0].step != 0 or any(b.step <= a.step for a, b in zip(frames, frames[1:])):
             raise ValueError("Invalid replay chronology")
-        return [frame.model_dump() for frame in frames]
+        return recover_geometry(identifier, [frame.model_dump() for frame in frames])
     except (OSError, ValueError) as exc:
         raise HTTPException(422, "Replay damaged. Restore a backup or rerun this seed.") from exc
 

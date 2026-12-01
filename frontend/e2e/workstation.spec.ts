@@ -130,7 +130,10 @@ test("record, replay, train, evaluate, export and remove a checkpoint", async ({
   await page.getByLabel("Recorded episode").selectOption(simulation.id);
   await page.getByRole("slider", { name: "Recorded frame" }).press("End");
   await expect(
-    page.getByAltText("Recorded lander at step " + simulation.steps),
+    page.getByRole("img", {
+      name: "3D lander at step " + simulation.steps,
+      exact: true,
+    }),
   ).toBeVisible();
   await page.getByLabel("Explore a concept").selectOption("Reward");
   await expect(
@@ -184,4 +187,40 @@ test("a browser without WebGL can still run and replay an episode", async ({
   await expect(
     page.getByRole("button", { name: "Replay", exact: true }),
   ).toBeVisible();
+});
+
+test("the showcase plays all three recorded outcomes in 3D without training", async ({
+  page,
+  request,
+}) => {
+  const showcase: Run[] = await (await request.get("/api/showcase")).json();
+  const flights = [
+    { id: "landed", action: "Watch landing", outcome: "Landed" },
+    { id: "failed", action: "Watch failed approach", outcome: "Failed" },
+    { id: "timeout", action: "Watch time limit", outcome: "Time limit" },
+  ];
+  expect(showcase.map(({ id }) => id).sort()).toEqual(
+    flights.map(({ id }) => id).sort(),
+  );
+  const before: Run[] = await (await request.get("/api/runs")).json();
+  for (const { id, action, outcome } of flights) {
+    const summary = showcase.find((run) => run.id === id)!;
+    await page.goto("/");
+    await page.getByRole("button", { name: action, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Simulation laboratory", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Speed", exact: true })
+      .selectOption("4");
+    await expect(
+      page.getByRole("img", {
+        name: "3D lander at step " + summary.steps,
+        exact: true,
+      }),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".metrics").first()).toContainText(outcome);
+  }
+  const after: Run[] = await (await request.get("/api/runs")).json();
+  expect(after).toEqual(before);
 });
