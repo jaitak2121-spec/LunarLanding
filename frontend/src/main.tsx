@@ -37,6 +37,13 @@ import "./style.css";
 import MoonLab, { MOON } from "./MoonLab";
 import PolarPlanner from "./PolarPlanner";
 
+const episodeEndText = {
+  settled: "The lander came to rest.",
+  terrain_impact: "The lander’s hull hit the terrain.",
+  range_exit: "The lander crossed the edge of the test range.",
+  step_limit: "The episode reached its step limit before landing.",
+};
+
 const pages = [
   "Dashboard",
   "Simulation laboratory",
@@ -137,6 +144,7 @@ function App() {
           : new URLSearchParams(location.search).get("lab");
       if (lab === "moon") return pages.indexOf("3D Moon laboratory");
       if (lab === "polar") return pages.indexOf("South Pole planner");
+      if (lab === "simulation") return pages.indexOf("Simulation laboratory");
       return 0;
     }),
     [runs, R] = useState<Run[]>([]),
@@ -211,26 +219,42 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!playing || !frames.length) return;
-    if (live) {
-      const t = setTimeout(() => {
-        if (liveSocket.current?.readyState === WebSocket.OPEN)
-          liveSocket.current.send("next");
-      }, 80 / speed);
-      return () => clearTimeout(t);
+    if (!live || !playing || !frames.length) return;
+    const timer = setTimeout(() => {
+      if (liveSocket.current?.readyState === WebSocket.OPEN)
+        liveSocket.current.send("next");
+    }, 80 / speed);
+    return () => clearTimeout(timer);
+  }, [index, playing, frames.length, speed, live]);
+
+  const replayIndex = useRef(0);
+  useEffect(() => {
+    replayIndex.current = index;
+  }, [index]);
+  useEffect(() => {
+    if (live || !playing || !frames.length) return;
+    let position = replayIndex.current;
+    const origin = frames[position].step;
+    const started = performance.now();
+    const stepRate = ((current?.fps ?? 50) * speed) / 1000;
+    let animation: number;
+    function playbackFrame(now: number) {
+      // Advance by recorded time. A slow renderer can skip a visual frame
+      // without extending the episode or hiding its final recorded outcome.
+      const step = origin + (now - started) * stepRate;
+      let next = position;
+      while (next + 1 < frames.length && frames[next + 1].step <= step) next++;
+      if (next !== position) {
+        position = next;
+        replayIndex.current = next;
+        I(next);
+      }
+      if (position === frames.length - 1) A(false);
+      else animation = requestAnimationFrame(playbackFrame);
     }
-    if (index >= frames.length - 1) {
-      A(false);
-      return;
-    }
-    const t = setTimeout(
-      () => I(index + 1),
-      (1000 * (frames[index + 1].step - frames[index].step)) /
-        (current?.fps ?? 50) /
-        speed,
-    );
-    return () => clearTimeout(t);
-  }, [index, playing, frames, speed, current, live]);
+    animation = requestAnimationFrame(playbackFrame);
+    return () => cancelAnimationFrame(animation);
+  }, [playing, frames, speed, current?.fps, live]);
   async function act(fn: () => Promise<void>) {
     B(true);
     E("");
@@ -342,6 +366,19 @@ function App() {
       }
     };
   }
+  const finished = current && !live && index === frames.length - 1;
+  const endReason =
+    finished &&
+    (current.end_reason ??
+      (current.outcome === "Landed"
+        ? "settled"
+        : current.outcome === "Time limit"
+          ? "step_limit"
+          : null));
+  const atRangeEdge = frame && Math.abs(frame.observation[0]) >= 1;
+  const landingReplay = examples.find(
+    (example) => example.outcome === "Landed",
+  );
   const playback = (
     <section>
       <header>
@@ -349,10 +386,30 @@ function App() {
         <small>LunarLander-v3</small>
       </header>
       <EpisodeViewport first={frames[0]} frame={frame} />
+      {finished && (
+        <p
+          className={
+            current.outcome === "Landed" ? "episode-end landed" : "episode-end"
+          }
+          role="status"
+        >
+          <strong>{current.outcome}</strong>{" "}
+          {endReason
+            ? episodeEndText[endReason]
+            : atRangeEdge
+              ? "The final recorded frame is at or beyond the edge of the test range."
+              : "This recording ended without a successful landing."}
+        </p>
+      )}
       <div className="controls">
         <Button disabled={busy || !online} onClick={() => simulate()}>
           Run simulation
         </Button>
+        {landingReplay && page === 1 && (
+          <Button disabled={busy} onClick={() => playRecording(landingReplay)}>
+            Watch successful landing
+          </Button>
+        )}
         <Button
           disabled={!frame}
           onClick={() => {

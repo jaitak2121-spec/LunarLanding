@@ -44,6 +44,12 @@ export type Run = {
   frames?: Frame[];
   fps?: number;
   outcome?: string;
+  end_reason?:
+    | "step_limit"
+    | "settled"
+    | "terrain_impact"
+    | "range_exit"
+    | null;
   contact?: {
     point: [number, number, number];
     vertical_speed: number;

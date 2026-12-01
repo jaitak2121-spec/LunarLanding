@@ -552,3 +552,19 @@ pre {
     gap: 0;
   }
 }
+
+.episode-end {
+  color: #ffd5b4;
+  background: #241d1e;
+  border-inline-start: 3px solid #df976b;
+  padding: 9px 12px;
+  margin: 8px 0;
+}
+.episode-end.landed {
+  color: #b1e5d1;
+  background: #142823;
+  border-inline-start-color: #62ad91;
+}
+.episode-end strong {
+  margin-inline-end: 6px;
+}

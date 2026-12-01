@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { regolithTexture } from "./lunarMaterial";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Frame, SceneGeometry, VehicleGeometry, WorldPoint } from "./data";
 
@@ -20,13 +21,13 @@ function createStage(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.05;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x081326);
-  scene.fog = new THREE.FogExp2(0x081326, 0.024);
-  scene.add(new THREE.HemisphereLight(0xb1dcff, 0x65585b, 2.1));
-  const sun = new THREE.DirectionalLight(0xffe3bb, 3.2);
-  sun.position.set(-8, 19, 10);
+  scene.background = new THREE.Color(0x020307);
+  scene.fog = new THREE.FogExp2(0x08090b, 0.0105);
+  scene.add(new THREE.HemisphereLight(0xe2e6ec, 0x35353c, 0.86));
+  const sun = new THREE.DirectionalLight(0xfff5e5, 3.1);
+  sun.position.set(-16, 12, 13);
   sun.target.position.set(layout.width / 2, layout.pad[0][1], 0);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
@@ -40,7 +41,7 @@ function createStage(
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.025;
   scene.add(sun, sun.target);
-  const rim = new THREE.DirectionalLight(0x8acfff, 2);
+  const rim = new THREE.DirectionalLight(0xc0cde2, 0.65);
   rim.position.set(10, 8, -12);
   scene.add(rim);
 
@@ -55,39 +56,54 @@ function createStage(
       [x1, y1] = heights[next];
     return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
   };
-  const xs = [
-    heights[0][0] - 42,
-    heights[0][0] - 18,
-    heights[0][0] - 7,
-    ...heights.map((p) => p[0]),
-    heights[heights.length - 1][0] + 7,
-    heights[heights.length - 1][0] + 18,
-    heights[heights.length - 1][0] + 42,
+  const craters = [
+    { x: 3, z: -7, radius: 2.8, depth: 0.72 },
+    { x: 17, z: -11, radius: 3.9, depth: 1.08 },
+    { x: 13, z: 7, radius: 2.3, depth: 0.48 },
+    { x: -9, z: -16, radius: 4.7, depth: 1.24 },
+    { x: 29, z: 10, radius: 4.1, depth: 0.9 },
+    { x: 5, z: -26, radius: 5.5, depth: 1.68 },
   ];
+  function surfaceHeight(x: number, z: number) {
+    const visualDepth = THREE.MathUtils.smoothstep(Math.abs(z), 1.15, 4);
+    const rolling =
+      0.38 * Math.sin(x * 0.17 + z * 0.25) +
+      0.22 * Math.cos(x * 0.69 - z * 0.31);
+    const cratersHeight = craters.reduce((height, crater) => {
+      const r = Math.hypot(x - crater.x, z - crater.z) / crater.radius;
+      return (
+        height +
+        crater.depth *
+          (0.32 * Math.exp(-((r - 1) ** 2) / 0.05) - Math.exp(-(r ** 2) * 2.8))
+      );
+    }, 0);
+    // Preserve every recorded terrain height in the actual Box2D flight plane.
+    const backdrop = THREE.MathUtils.smoothstep(Math.abs(z), 3, 18);
+    const base = THREE.MathUtils.lerp(elevation(x), leftPad[1] - 0.6, backdrop);
+    return base + visualDepth * (rolling + cratersHeight);
+  }
+
+  const xs = Array.from(
+    new Set([
+      ...Array.from({ length: 75 }, (_, i) => 2 * i - 64),
+      ...Array.from({ length: 51 }, (_, i) => i - 15),
+      ...heights.map(([x]) => x),
+    ]),
+  ).sort((a, b) => a - b);
   const zs = [
-    -55, -38, -26, -18, -13, -9, -6, -3, -1.6, 0, 1.6, 3, 6, 10, 16, 22,
+    ...Array.from({ length: 15 }, (_, i) => 2 * i - 50),
+    ...Array.from({ length: 57 }, (_, i) => i - 20),
+    ...Array.from({ length: 18 }, (_, i) => 39 + 3 * i),
   ];
   const vertices: number[] = [],
     indices: number[] = [],
-    colors: number[] = [];
-  const color = new THREE.Color();
+    uvs: number[] = [];
   for (const [j, z] of zs.entries()) {
     for (const [i, x] of xs.entries()) {
-      const onApron = x >= leftPad[0] && x <= rightPad[0] && Math.abs(z) < 2;
-      const relief = onApron
-        ? 0
-        : Math.min(1, Math.abs(z) / 3) *
-          (0.36 * Math.sin(x * 1.5 + z * 0.6) +
-            0.23 * Math.cos(x * 0.46 - z * 1.4));
-      vertices.push(x, elevation(x) + relief, z);
-      color.setHSL(
-        0.59 + Math.sin(x + z) * 0.015,
-        0.13,
-        0.27 + 0.045 * Math.sin(x * 0.69 + z * 0.8),
-      );
-      colors.push(color.r, color.g, color.b);
+      vertices.push(x, surfaceHeight(x, z), z);
+      uvs.push(x / 26, z / 26);
       const k = j * xs.length + i;
-      if (i > 0 && j > 0)
+      if (i > 0 && j > 0) {
         indices.push(
           k - xs.length - 1,
           k - 1,
@@ -96,26 +112,56 @@ function createStage(
           k - 1,
           k,
         );
+      }
     }
   }
+
   const ground = new THREE.BufferGeometry();
   ground.setAttribute(
     "position",
     new THREE.Float32BufferAttribute(vertices, 3),
   );
-  ground.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  ground.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   ground.setIndex(indices);
   ground.computeVertexNormals();
+  const texture = regolithTexture();
+  if (texture) texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
   const surface = new THREE.Mesh(
     ground,
     new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: true,
+      color: texture ? 0xe3e2e5 : 0x79777c,
+      map: texture,
+      bumpMap: texture,
+      bumpScale: 0.12,
       roughness: 1,
     }),
   );
   surface.receiveShadow = true;
   scene.add(surface);
+
+  const rocks = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(1, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0x77757a,
+      roughness: 1,
+      flatShading: true,
+    }),
+    96,
+  );
+  const transform = new THREE.Object3D();
+  for (let i = 0; i < rocks.count; i++) {
+    const x = ((i * 37.698) % 60) - 20;
+    const z = (i % 2 ? 1 : -1) * (2.2 + ((i * 6.817) % 23));
+    const radius = 0.075 + ((i * 9) % 43) / 165;
+    transform.position.set(x, surfaceHeight(x, z) + radius * 0.2, z);
+    transform.rotation.set(i * 0.9, i * 1.3, i * 2.1);
+    transform.scale.set(radius * 1.4, radius * 0.66, radius);
+    transform.updateMatrix();
+    rocks.setMatrixAt(i, transform.matrix);
+  }
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
+  scene.add(rocks);
 
   // Illuminate the measured landing interval, leaving the collision plane intact.
   const padWidth = rightPad[0] - leftPad[0],
@@ -269,7 +315,7 @@ function createStage(
   };
   const setDefault = () => {
     controls.target.set(halfWidth, padY + layout.height * 0.35, 0);
-    camera.position.copy(controls.target).add(new THREE.Vector3(4, 4.8, 24));
+    camera.position.copy(controls.target).add(new THREE.Vector3(4, 3.4, 24));
     camera.zoom = 1;
     camera.updateProjectionMatrix();
     controls.update();
@@ -339,9 +385,10 @@ function createStage(
         }
       });
       materials.forEach((m) => m.dispose());
+      texture?.dispose();
+      rocks.dispose();
       sun.shadow.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
     },
   };
 }

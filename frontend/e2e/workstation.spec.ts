@@ -405,3 +405,41 @@ test("maps measured South Pole terrain and compares selectable UTC windows", asy
     )
     .toBe(true);
 });
+
+test("explains an airborne range exit and offers a verified landing", async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.goto("/?lab=simulation");
+  await page.getByRole("spinbutton", { name: "Seed", exact: true }).fill("6");
+  await page
+    .getByRole("combobox", { name: "Speed", exact: true })
+    .selectOption("4");
+  await page
+    .getByRole("button", { name: "Run simulation", exact: true })
+    .click();
+  await expect(
+    page.getByText("The lander crossed the edge of the test range.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const runs = await (await request.get("/api/runs")).json();
+  expect(
+    runs.find((run: Run) => run.kind === "simulation" && run.config.seed === 6)
+      .end_reason,
+  ).toBe("range_exit");
+  await expect(
+    page.getByRole("img", { name: /3D lander at step/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Watch successful landing", exact: true })
+    .click();
+  await expect(
+    page.getByText("The lander came to rest.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByLabel("View mode")).toHaveValue("3d");
+  await page.screenshot({
+    path: testInfo.outputPath("textured-planar-landing.png"),
+    fullPage: true,
+  });
+});

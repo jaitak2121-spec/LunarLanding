@@ -64,8 +64,18 @@ def trajectory(seed, policy=None, render=False):
             if terminated or truncated:
                 break
         outcome = "Time limit" if truncated else "Landed" if reward == 100 else "Failed"
+        if truncated:
+            reason = "step_limit"
+        elif outcome == "Landed":
+            reason = "settled"
+        elif env.unwrapped.game_over:
+            reason = "terrain_impact"
+        elif abs(observation[0]) >= 1:
+            reason = "range_exit"
+        else:
+            reason = None
         yield dict(environment=ENV, seed=seed, steps=steps, reward=total,
-                    outcome=outcome, fps=env.metadata["render_fps"])
+                    outcome=outcome, end_reason=reason, fps=env.metadata["render_fps"])
 
 
 def episode(seed, policy=None, render=False):

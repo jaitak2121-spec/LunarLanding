@@ -83,6 +83,8 @@ For a first look, open **Dashboard → Recorded flights**. All three episodes ar
 
 Both PPO flights used the 524,288-interaction checkpoint from training seed 11. The packaged replays include frames and provenance. Train locally to produce a model for fresh inference. [Recorded flight metadata](lunar/showcase_data/index.json)
 
+The **Simulation laboratory** shows why a new run ended, including hull contact, leaving the test range, resting, and the step limit. Use **Watch successful landing** for a recorded landing. The 3D terrain view adds regolith, rocks, and craters around the recorded Box2D cross-section.
+
 ### Run your own experiment
 
 1. In a recorded flight, pause the descent and inspect the observed velocities and leg contacts near touchdown.

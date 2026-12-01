@@ -52,6 +52,7 @@ class Record(Fields):
     checkpoints: list[str] | None = None
     fps: int | None = Field(default=None, gt=0)
     outcome: str | None = None
+    end_reason: Literal["step_limit", "settled", "terrain_impact", "range_exit"] | None = None
     reward: FiniteFloat | None = None
 
 

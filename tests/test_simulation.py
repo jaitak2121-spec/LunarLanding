@@ -39,3 +39,12 @@ def test_recorded_world_geometry_matches_native_fixtures():
         for polygon, body in zip(polygons, [lander.lander, *lander.legs], strict=True):
             expected = [list(body.GetWorldPoint(v)) for v in body.fixtures[0].shape.vertices]
             np.testing.assert_allclose(polygon, expected)
+
+
+def test_planar_failure_reasons_distinguish_range_exit_from_contact():
+    left_range = episode(6, render=True)
+    crash = episode(42)
+    assert left_range["outcome"] == crash["outcome"] == "Failed"
+    assert left_range["end_reason"] == "range_exit"
+    assert abs(left_range["frames"][-1]["observation"][0]) >= 1
+    assert crash["end_reason"] == "terrain_impact"
