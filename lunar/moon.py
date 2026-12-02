@@ -47,12 +47,13 @@ class MoonLander(gym.Env):
 
     metadata = {"render_fps": 20}
 
-    def __init__(self):
+    def __init__(self, height=None):
         super().__init__()
-        self.model = mujoco.MjModel.from_xml_string(XML)
+        xml, base, relief = terrain_model(height)
+        self.model = mujoco.MjModel.from_xml_string(xml)
         self.data = mujoco.MjData(self.model)
-        self.height = surface()
-        self.model.hfield_data[:] = ((self.height + .22) / .55).ravel()
+        self.height = surface() if height is None else height
+        self.model.hfield_data[:] = ((self.height - base) / relief).ravel()
         self.action_space = gym.spaces.Box(-1, 1, (4,), dtype=np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (13,), dtype=np.float32)
         self.mass = self.model.body_mass[1]
@@ -165,8 +166,17 @@ class MoonLander(gym.Env):
                 "rotation": self.data.qpos[3:].tolist(), "velocity": self.data.qvel[:3].tolist()}
 
 
-def moon_episode(seed, policy=None, record=False, initial=None):
-    with closing(MoonLander()) as env:
+def terrain_model(height):
+    if height is None:
+        return XML, -.22, .55
+    base = float(height.min()) - .01
+    relief = float(height.max()) - base + .01
+    xml = XML.replace('size="8 8 .55 .4"', f'size="8 8 {relief} .4"')
+    return xml.replace('pos="0 0 -.22"', f'pos="0 0 {base}"'), base, relief
+
+
+def moon_episode(seed, policy=None, record=False, initial=None, height=None):
+    with closing(MoonLander(height)) as env:
         observation, _ = env.reset(seed=seed, options={"initial": initial})
         env.action_space.seed(seed)
         frames = [dict(env.frame(), reward=0, throttle=None)] if record else []

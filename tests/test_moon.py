@@ -86,3 +86,35 @@ def test_scenario_presets_and_initial_overrides(tmp_path, monkeypatch):
         custom["initial"]["x"] = custom["initial"]["y"] = 2.8
         assert api.post("/api/moon/simulate", json=custom).status_code == 422
         assert api.post("/api/moon/simulate", json={"controls": {"throttle": 1.1}}).status_code == 422
+
+
+def test_real_terrain_runs_both_approaches_at_each_site(tmp_path, monkeypatch):
+    import mujoco
+
+    monkeypatch.setenv("LUNAR_DATA", str(tmp_path))
+    with TestClient(app) as api:
+        sites = api.get("/api/moon/scene").json()["sites"]
+        assert len(sites) == 5
+        assert len({site["sample_sha256"] for site in sites}) == 5
+        assert api.get("/api/moon/scene?site=unknown").status_code == 404
+        assert api.post("/api/moon/simulate", json={"site": "unknown"}).status_code == 404
+        for site in sites:
+            scene = api.get("/api/moon/scene", params={"site": site["id"]}).json()
+            assert scene["region"]["spacing"] == 80
+            assert site["slope_deg"] <= 7
+            height = np.array(scene["height"]).reshape(scene["grid"], scene["grid"])
+            spacing = 2*scene["size"]/(scene["grid"]-1)
+            with closing(MoonLander(height)) as env:
+                env.reset(seed=42)
+                for row, col in [(25, 39), (40, 26)]:
+                    origin = [col*spacing-scene["size"], row*spacing-scene["size"], 10]
+                    distance = mujoco.mj_ray(env.model, env.data, origin, [0, 0, -1],
+                                             None, True, 1, np.zeros(1, dtype=np.int32))
+                    np.testing.assert_allclose(10-distance, height[row, col], atol=1e-6)
+            for preset in scene["scenarios"]:
+                flight = api.post("/api/moon/simulate", json=preset["config"]).json()
+                assert flight["outcome"] == preset["outcome"]
+                assert flight["config"]["site"] == site["id"]
+                assert api.get("/api/moon/replay/" + flight["id"]).json() == flight["frames"]
+        records = api.get("/api/runs").json()
+        assert {record["config"]["site"] for record in records} == {site["id"] for site in sites}

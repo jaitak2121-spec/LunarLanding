@@ -14,6 +14,7 @@ class Config(Fields):
     steps: int | None = None
     count: int | None = None
     model: str | None = None
+    site: str | None = None
 
 
 class RewardSample(Fields):

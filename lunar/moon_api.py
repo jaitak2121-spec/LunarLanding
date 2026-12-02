@@ -15,6 +15,7 @@ from .evaluation import run_evaluation
 from .models import policy
 from .moon_actor import actor_policy
 from .moon import GRID, MOON, PAD, SIZE, moon_episode, surface
+from .moon_sites import site_catalog, site_terrain
 from .training import job
 
 router = APIRouter(prefix="/api/moon")
@@ -51,6 +52,7 @@ class FixedControls(BaseModel):
 
 class Flight(PolicyInput):
     model: UUID | Literal["published", "fixed"] | None = None
+    site: str | None = None
     initial: InitialConditions | None = None
     controls: FixedControls = Field(default_factory=FixedControls)
 
@@ -59,7 +61,16 @@ class Evaluation(PolicyInput):
     count: int = Field(default=20, ge=1, le=100)
 
 
-def scenarios(demo_seed):
+def scenarios(demo_seed, site=None):
+    if site:
+        examples = [
+            ("landing", "Landed", Flight(site=site, model="fixed",
+                                       initial=InitialConditions(z=1.2, vz=-.28))),
+            ("crash", "Crash landing", Flight(site=site, model="fixed",
+                                             initial=InitialConditions(z=1.8, vz=-1.2),
+                                             controls=FixedControls(throttle=0))),
+        ]
+        return scenario_data(examples)
     fixed = dict(seed=42, model="fixed")
     examples = [
         ("crash", "Crash landing", Flight(seed=42)),
@@ -73,6 +84,10 @@ def scenarios(demo_seed):
     ]
     if demo_seed is not None:
         examples.insert(0, ("landing", "Landed", Flight(seed=demo_seed, model="published")))
+    return scenario_data(examples)
+
+
+def scenario_data(examples):
     return [{"id": identifier, "outcome": outcome, "config": flight.model_dump(mode="json")}
             for identifier, outcome, flight in examples]
 
@@ -110,11 +125,22 @@ def resolve(identifier):
     return policy(identifier, MOON)
 
 
+def resolve_site(site):
+    try:
+        return site_terrain(site, SIZE, GRID)
+    except FileNotFoundError as exc:
+        raise HTTPException(503, "The NASA terrain bundle is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @router.get("/scene")
-def scene():
+def scene(site: str | None = None):
     training, demo_seed, _ = published() if WEIGHTS.exists() else (None, None, None)
-    return {"size": SIZE, "grid": GRID, "pad": PAD, "height": surface().ravel().tolist(),
-            "published": training, "demo_seed": demo_seed, "scenarios": scenarios(demo_seed),
+    height, region = resolve_site(site) if site is not None else (surface(), None)
+    return {"size": SIZE, "grid": GRID, "pad": PAD, "height": height.ravel().tolist(),
+            "site": site, "sites": site_catalog(), "region": region,
+            "published": training, "demo_seed": demo_seed, "scenarios": scenarios(demo_seed, site),
             "initial_defaults": InitialConditions().model_dump(), "control_defaults": FixedControls().model_dump()}
 
 
@@ -128,6 +154,7 @@ def train(config: Training):
 
 @router.post("/simulate")
 def simulate(config: Flight):
+    height = resolve_site(config.site)[0] if config.site is not None else None
     if config.model == "fixed":
         action = config.controls.action()
         agent = lambda _: action
@@ -138,7 +165,8 @@ def simulate(config: Flight):
     run = store.create("simulation", algorithm, config.model_dump(mode="json"), MOON)
     try:
         result = moon_episode(config.seed, agent, record=True,
-                              initial=config.initial.model_dump() if config.initial else None)
+                              initial=config.initial.model_dump() if config.initial else None,
+                              height=height)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     frames = result.pop("frames")
