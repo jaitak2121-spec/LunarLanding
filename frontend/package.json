@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:public": "tsc --noEmit && vite build --mode public-flight --outDir dist-public",
     "test": "vitest run src",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@mujoco/mujoco": "3.17.0",
     "@radix-ui/react-slot": "^1.2.0",
     "@tailwindcss/vite": "^4.0.0",
     "class-variance-authority": "^0.7.1",

@@ -22,12 +22,36 @@ export type MoonTerrain = {
   grid: number;
   pad: number;
   height: number[];
+  site: string | null;
+  sites: { id: string; name: string; lat: number; lon: number; slope_deg: number; target_offset_m: number }[];
+  region: { grid: number; spacing: number; origin: [number, number]; height: number[] } | null;
   demo_seed: number | null;
   scenarios: MoonScenario[];
   initial_defaults: InitialConditions;
   control_defaults: FixedControls;
   published: { steps: number; config: { seed: number } } | null;
 };
+
+export function elevation(terrain: MoonTerrain, x: number, y: number): number {
+  const region = terrain.region;
+  const useRegion = region && Math.max(Math.abs(x), Math.abs(y)) > terrain.size;
+  const grid = useRegion ? region.grid : terrain.grid;
+  const spacing = useRegion ? region.spacing : (2 * terrain.size) / (grid - 1);
+  const [left, bottom] = useRegion ? region.origin : [-terrain.size, -terrain.size];
+  const samples = useRegion ? region.height : terrain.height;
+  const col = THREE.MathUtils.clamp((x - left) / spacing, 0, grid - 1);
+  const row = THREE.MathUtils.clamp((y - bottom) / spacing, 0, grid - 1);
+  const i = Math.min(grid - 2, Math.floor(row));
+  const j = Math.min(grid - 2, Math.floor(col));
+  const u = col - j;
+  const v = row - i;
+  const k = i * grid + j;
+  if (useRegion)
+    return (1-v)*((1-u)*samples[k]+u*samples[k+1]) + v*((1-u)*samples[k+grid]+u*samples[k+grid+1]);
+  return v <= u
+    ? samples[k] * (1-u) + samples[k+1] * (u-v) + samples[k+grid+1] * v
+    : samples[k] * (1-v) + samples[k+grid] * (v-u) + samples[k+grid+1] * u;
+}
 
 function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -37,16 +61,26 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x010205);
-  const camera = new THREE.PerspectiveCamera(44, 1, 0.05, 80);
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.05, terrain.region ? 20000 : 80);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
   controls.minDistance = 2;
   controls.maxDistance = 16;
   controls.maxPolarAngle = Math.PI * 0.48;
+  let overview = false;
   function reset() {
-    camera.position.set(4.1, -5.8, 2.9);
-    controls.target.set(0, 0, 0.7);
+    controls.minDistance = overview ? 1100 : 2;
+    controls.maxDistance = overview ? 8500 : 18;
+    camera.near = overview ? 25 : 0.05;
+    camera.updateProjectionMatrix();
+    if (overview) {
+      camera.position.set(2400, -3400, 3800);
+      controls.target.set(0, 0, 0);
+    } else {
+      camera.position.set(4.1, -5.8, 2.9);
+      controls.target.set(0, 0, 0.7);
+    }
     controls.update();
   }
   reset();
@@ -71,22 +105,33 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   const uvs: number[] = [];
   const indices: number[] = [];
   const spacing = (2 * terrain.size) / (terrain.grid - 1);
-  terrain.height.forEach((height, index) => {
-    const x = index % terrain.grid,
-      y = Math.floor(index / terrain.grid);
-    points.push(x * spacing - terrain.size, y * spacing - terrain.size, height);
-    uvs.push(x / (terrain.grid - 1), y / (terrain.grid - 1));
-    if (x && y) {
-      const corner = index - terrain.grid - 1;
-      indices.push(corner, corner + 1, index, corner, index, index - 1);
+  const localAxis = Array.from({ length: terrain.grid }, (_, i) => i * spacing - terrain.size);
+  const axis = (dimension: 0 | 1) => {
+    const region = terrain.region;
+    if (!region) return localAxis;
+    const regionalAxis = Array.from({ length: region.grid }, (_, i) => region.origin[dimension] + i * region.spacing);
+    return regionalAxis.filter((point) => point < -terrain.size)
+      .concat(localAxis, regionalAxis.filter((point) => point > terrain.size));
+  };
+  const xAxis = axis(0), yAxis = axis(1);
+  for (const [row, y] of yAxis.entries()) {
+    for (const [column, x] of xAxis.entries()) {
+      points.push(x, y, elevation(terrain, x, y));
+      uvs.push(x / 16 + 0.5, y / 16 + 0.5);
+      if (row && column) {
+        const index = row * xAxis.length + column;
+        const corner = index - xAxis.length - 1;
+        indices.push(corner, corner + 1, index, corner, index, index - 1);
+      }
     }
-  });
+  }
   const mesh = new THREE.BufferGeometry();
   mesh.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   mesh.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   mesh.setIndex(indices);
   mesh.computeVertexNormals();
   const texture = regolithTexture();
+  if (texture) texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
   const ground = new THREE.Mesh(
     mesh,
     new THREE.MeshStandardMaterial({
@@ -111,14 +156,12 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
     const radius = 3.6 + ((i * 13) % 23) / 8;
     const x = Math.cos(angle) * radius,
       y = Math.sin(angle) * radius;
-    const row = Math.round((y + terrain.size) / spacing);
-    const column = Math.round((x + terrain.size) / spacing);
     const scale = 0.035 + ((i * 17) % 19) / 165;
     const rock = new THREE.Mesh(stone, stoneMaterial);
     rock.position.set(
       x,
       y,
-      terrain.height[row * terrain.grid + column] + scale * 0.2,
+      elevation(terrain, x, y) + scale * 0.2,
     );
     rock.rotation.set(i * 0.91, i * 1.15, angle);
     rock.scale.set(scale * 1.25, scale, scale * 0.75);
@@ -127,33 +170,32 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
     scene.add(rock);
   }
 
-  const pad = new THREE.Mesh(
-    new THREE.RingGeometry(terrain.pad - 0.025, terrain.pad, 80),
-    new THREE.MeshBasicMaterial({
-      color: 0xffcc7c,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.85,
-    }),
-  );
-  pad.position.z = 0.012;
-  scene.add(pad);
-  const landingMark = new THREE.Mesh(
-    new THREE.RingGeometry(0.075, 0.095, 24),
-    new THREE.MeshBasicMaterial({ color: 0xa6e0e3 }),
-  );
-  landingMark.position.z = 0.013;
-  scene.add(landingMark);
+  function targetRing(radius: number, width: number, color: number, lift: number) {
+    const ring = new THREE.RingGeometry(radius - width, radius, 80);
+    const position = ring.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      position.setZ(i, elevation(terrain, position.getX(i), position.getY(i)) + lift);
+    }
+    const mark = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color, depthTest: false }));
+    mark.renderOrder = 1;
+    scene.add(mark);
+    return mark;
+  }
+  const pad = targetRing(terrain.pad, 0.025, 0xffcc7c, 0.015);
+  const landingMark = targetRing(0.095, 0.02, 0xa6e0e3, 0.015);
+  const siteMark = terrain.region && targetRing(70, 9, 0xffcc7c, 5);
+  if (siteMark) siteMark.visible = false;
 
   const stars: number[] = [];
   for (let i = 0; i < 1000; i++) {
     const azimuth = i * 2.3999632297;
     const altitude = i / 1000;
-    const radial = Math.sqrt(1 - altitude ** 2) * 44;
+    const distance = terrain.region ? 11000 : 44;
+    const radial = Math.sqrt(1 - altitude ** 2) * distance;
     stars.push(
       Math.cos(azimuth) * radial,
       Math.sin(azimuth) * radial,
-      44 * altitude,
+      distance * altitude,
     );
   }
   const starGeometry = new THREE.BufferGeometry();
@@ -164,7 +206,7 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
   scene.add(
     new THREE.Points(
       starGeometry,
-      new THREE.PointsMaterial({ color: 0xa1b6d3, size: 0.07 }),
+      new THREE.PointsMaterial({ color: 0xa1b6d3, size: terrain.region ? 10 : 0.07 }),
     ),
   );
 
@@ -262,6 +304,13 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
       draw();
     },
     reset,
+    overview(enabled: boolean) {
+      overview = enabled;
+      pad.visible = landingMark.visible = !enabled;
+      if (siteMark) siteMark.visible = enabled;
+      reset();
+      draw();
+    },
     dispose() {
       observer.disconnect();
       controls.dispose();
@@ -294,6 +343,7 @@ export default function MoonScene({
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createScene> | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [overview, setOverview] = useState(false);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -314,6 +364,10 @@ export default function MoonScene({
     };
   }, [terrain]);
   useEffect(() => stage.current?.pose(frame, impact), [frame, impact, terrain]);
+  useEffect(() => stage.current?.overview(overview && !!terrain.region), [overview, terrain]);
+  useEffect(() => {
+    if (frame?.step === 0) setOverview(false);
+  }, [frame]);
   return (
     <div className="moon-viewport">
       <canvas
@@ -329,9 +383,14 @@ export default function MoonScene({
             ? "WebGL unavailable. Flight telemetry remains available."
             : "MuJoCo · lunar gravity 1.625 m/s²"}
         </span>
-        <button onClick={() => stage.current?.reset()} disabled={failed}>
-          Reset camera
-        </button>
+        <div className="moon-camera-controls">
+          {terrain.region && (
+            <button onClick={() => setOverview(!overview)} disabled={failed}>
+              {overview ? "Flight view" : "Site overview"}
+            </button>
+          )}
+          <button onClick={() => stage.current?.reset()} disabled={failed}>Reset camera</button>
+        </div>
       </div>
     </div>
   );

@@ -422,6 +422,38 @@ pre {
   background: #101926;
   padding: 4px 7px;
 }
+.moon-camera-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 6px;
+}
+.moon-site-source {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.moon-site-source a, .public-moon a {
+  color: #97e7e2;
+}
+main.public-moon {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 36px);
+}
+.public-moon > header {
+  align-items: end;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.public-moon > header span {
+  color: #97e7e2;
+  font-weight: 700;
+}
+.public-moon .moon-viewport {
+  height: clamp(300px, 53vh, 640px);
+}
 .moon-metrics > div {
   min-width: 140px;
 }

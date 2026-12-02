@@ -26,7 +26,7 @@ export type Run = {
   kind: string;
   algorithm: string;
   status: string;
-  config: { seed: number; model?: string; steps?: number; count?: number };
+  config: { seed: number; model?: string; steps?: number; count?: number; site?: string | null };
   steps?: number;
   seconds?: number;
   episodes?: { step: number; reward: number }[];

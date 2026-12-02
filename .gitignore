@@ -8,3 +8,5 @@ dist/
 .DS_Store
 frontend/test-results/
 frontend/playwright-report/
+/frontend/public/moon-sites/
+/frontend/dist-public/

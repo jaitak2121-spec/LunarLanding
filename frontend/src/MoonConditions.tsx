@@ -21,6 +21,7 @@ export type MoonScenario = {
   config: {
     seed: number;
     model: string | null;
+    site?: string | null;
     initial: InitialConditions | null;
     controls: FixedControls;
   };

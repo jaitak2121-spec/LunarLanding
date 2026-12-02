@@ -11,14 +11,21 @@ import {
 
 export const MOON = "MoonLander3D-v1";
 const MoonScene = lazy(() => import("./MoonScene"));
-type Flight = Omit<Run, "frames"> & { frames: MoonFrame[] };
+export type Flight = Omit<Run, "frames"> & { frames: MoonFrame[] };
+export type MoonRuntime = {
+  scene: (site: string | null) => Promise<MoonTerrain>;
+  simulate: (config: MoonScenario["config"]) => Promise<Flight>;
+  saved: () => Flight[];
+};
 
 export default function MoonLab({
   runs,
   online,
+  publicRuntime,
 }: {
   runs: Run[];
   online: boolean;
+  publicRuntime?: MoonRuntime;
 }) {
   const [terrain, setTerrain] = useState<MoonTerrain>();
   const [flight, setFlight] = useState<Flight>();
@@ -36,13 +43,23 @@ export default function MoonLab({
   const [trainingSeed, setTrainingSeed] = useState(11);
   const [evalSeed, setEvalSeed] = useState(3000);
   const [count, setCount] = useState(20);
+  const [browserReplays, setBrowserReplays] = useState(() => publicRuntime?.saved() ?? []);
+
+  function loadTerrain(site: string | null) {
+    return publicRuntime ? publicRuntime.scene(site) : request<MoonTerrain>(
+      site ? "moon/scene?site=" + encodeURIComponent(site) : "moon/scene",
+    );
+  }
 
   useEffect(() => {
     let active = true;
     if (online) {
-      request<MoonTerrain>("moon/scene")
+      loadTerrain(publicRuntime ? "connecting" : null)
         .then((data) => {
-          if (active) setTerrain(data);
+          if (active) {
+            setTerrain(data);
+            if (publicRuntime) setInitial(data.scenarios[0].config.initial);
+          }
         })
         .catch((reason) => {
           if (active) setError(String(reason));
@@ -51,9 +68,9 @@ export default function MoonLab({
     return () => {
       active = false;
     };
-  }, [online]);
+  }, [online, publicRuntime]);
 
-  const seed = flightSeed ?? terrain?.demo_seed ?? 3000;
+  const seed = flightSeed ?? (terrain?.site ? 1000 : terrain?.demo_seed ?? 3000);
   const frame = flight?.frames[index];
   const last = !!flight && index === flight.frames.length - 1;
   useEffect(() => {
@@ -65,10 +82,10 @@ export default function MoonLab({
     return () => clearTimeout(timeout);
   }, [index, last, playing, flight, speed]);
 
-  const model = selected ?? (terrain?.published ? "published" : "");
+  const model = selected ?? (terrain?.site ? "fixed" : terrain?.published ? "published" : "");
   const records = runs.filter((r) => r.environment === MOON);
   const checkpoints = records.filter((r) => r.checkpoint);
-  const replays = records.filter((r) => r.kind === "simulation");
+  const replays = publicRuntime ? browserReplays : records.filter((r) => r.kind === "simulation");
   const training = records.find((r) => r.kind === "training");
   const activeJob = runs.some((r) => r.status === "running");
   const evaluations = records.filter((r) => r.kind === "evaluation");
@@ -90,7 +107,14 @@ export default function MoonLab({
   }
   const controls = fixed ?? terrain?.control_defaults;
   function fly(config: MoonScenario["config"]) {
-    void act(async () => play(await request("moon/simulate", config)));
+    void act(async () => {
+      const input = { ...config, site: terrain?.site ?? null };
+      const record = publicRuntime
+        ? await publicRuntime.simulate(input)
+        : await request<Flight>("moon/simulate", input);
+      if (publicRuntime) setBrowserReplays(publicRuntime.saved());
+      play(record);
+    });
   }
   function useScenario(scenario: MoonScenario) {
     setScenarioId(scenario.id);
@@ -99,23 +123,74 @@ export default function MoonLab({
     setInitial(scenario.config.initial);
     setFixed(scenario.config.controls);
   }
+  function flyPreset(id: string) {
+    const preset = terrain?.scenarios.find((item) => item.id === id);
+    if (preset) {
+      useScenario(preset);
+      fly(preset.config);
+    }
+  }
+
+  function changeSite(site: string | null) {
+    void act(async () => {
+      const next = await loadTerrain(site);
+      setTerrain(next);
+      setFlight(undefined);
+      setPlaying(false);
+      setIndex(0);
+      setScenarioId("");
+      select(undefined);
+      setSeed(undefined);
+      setInitial(site ? next.scenarios[0].config.initial : null);
+      setFixed(undefined);
+    });
+  }
 
   const crash = last && flight?.outcome === "Crash landing";
   const terminalContact = last ? flight?.contact : null;
+  const site = terrain?.sites.find((item) => item.id === terrain.site);
 
   return (
     <>
       <p>
-        Fly over a cratered test site. The lander moves along three axes and
-        rotates freely under lunar gravity. MuJoCo computes contact with the
-        terrain.
+        Choose a landing site and fly under lunar gravity. MuJoCo computes
+        contact between the lander and the terrain.
       </p>
       {error && <p role="alert">{error}</p>}
       <section>
         <header>
-          <h2>Lunar test range</h2>
+          <h2>{site?.name ?? "Lunar test range"}</h2>
           <small>{MOON}</small>
         </header>
+        <div className="controls">
+          <label>
+            Landing site
+            <select
+              value={terrain?.site ?? ""}
+              disabled={!terrain || busy}
+              onChange={(event) => changeSite(event.target.value || null)}
+            >
+              {!publicRuntime && <option value="">Procedural test range</option>}
+              {terrain?.sites.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          {site && (
+            <>
+              <Button disabled={busy || !online} onClick={() => flyPreset("landing")}>Fly soft landing</Button>
+              <Button disabled={busy || !online} onClick={() => flyPreset("crash")}>Show crash landing</Button>
+            </>
+          )}
+        </div>
+        {site && (
+          <p className="moon-site-source">
+            {Math.abs(site.lat)}° S · {Math.abs(site.lon)}° {site.lon < 0 ? "W" : "E"} reference · target slope {site.slope_deg}°
+            {site.target_offset_m > 0 && ` · target ${site.target_offset_m.toLocaleString()} m from reference`}
+            {" · "}<a href="https://pgda.gsfc.nasa.gov/products/90">NASA LRO/LOLA</a> 80 m elevation samples.
+            {" "}The flight area interpolates between samples. Smaller hazards are unresolved.
+          </p>
+        )}
         {terrain && (
           <Suspense fallback={<p>Loading 3D renderer…</p>}>
             <MoonScene
@@ -157,10 +232,10 @@ export default function MoonLab({
                 setScenarioId("");
               }}
             >
-              {terrain?.published && (
+              {!publicRuntime && terrain?.published && (
                 <option value="published">Published 3D PPO</option>
               )}
-              <option value="">Random baseline</option>
+              {!publicRuntime && <option value="">Random baseline</option>}
               <option value="fixed">Fixed controls</option>
               {checkpoints.map((record) => (
                 <option key={record.id} value={record.id}>
@@ -169,7 +244,7 @@ export default function MoonLab({
               ))}
             </select>
           </label>
-          <label>
+          {!publicRuntime && <label>
             Flight seed
             <input
               value={seed}
@@ -180,7 +255,7 @@ export default function MoonLab({
                 setScenarioId("");
               }}
             />
-          </label>
+          </label>}
           <Button
             disabled={!online || !controls || busy}
             onClick={() =>
@@ -189,20 +264,12 @@ export default function MoonLab({
           >
             Fly 3D episode
           </Button>
-          <Button
+          {!site && <Button
             disabled={!online || !terrain || busy}
-            onClick={() => {
-              const preset = terrain?.scenarios.find(
-                (item) => item.id === "crash",
-              );
-              if (preset) {
-                useScenario(preset);
-                fly(preset.config);
-              }
-            }}
+            onClick={() => flyPreset("crash")}
           >
             Show crash landing
-          </Button>
+          </Button>}
           <label>
             Saved 3D replay
             <select
@@ -211,18 +278,27 @@ export default function MoonLab({
               onChange={(e) => {
                 const record = replays.find((r) => r.id === e.target.value);
                 if (record)
-                  void act(async () =>
-                    play({
-                      ...record,
-                      frames: await request("moon/replay/" + record.id),
-                    }),
-                  );
+                  void act(async () => {
+                    const savedSite = record.config.site ?? null;
+                    const [next, frames] = await Promise.all([
+                      savedSite === terrain?.site ? terrain : loadTerrain(savedSite),
+                      publicRuntime
+                        ? Promise.resolve(browserReplays.find((item) => item.id === record.id)!.frames)
+                        : request<MoonFrame[]>("moon/replay/" + record.id),
+                    ]);
+                    if (next !== terrain) {
+                      setTerrain(next);
+                      setScenarioId("");
+                    }
+                    play({ ...record, frames });
+                  });
               }}
             >
               <option value="">Select episode</option>
               {replays.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.outcome} · seed {r.config.seed} · {r.id.slice(0, 8)}
+                  {r.outcome} · {terrain?.sites.find((item) => item.id === r.config.site)?.name ?? "Test range"}
+                  {!publicRuntime && ` · seed ${r.config.seed}`} · {r.id.slice(0, 8)}
                 </option>
               ))}
             </select>
@@ -298,7 +374,7 @@ export default function MoonLab({
                   : "Ready",
             ],
             ["Step", frame?.step],
-            ["Height (m)", frame?.position[2]],
+            [site ? "Height from target datum (m)" : "Height (m)", frame?.position[2]],
             [
               "Horizontal offset (m)",
               frame && Math.hypot(...frame.position.slice(0, 2)),
@@ -337,7 +413,7 @@ export default function MoonLab({
           </p>
         )}
       </section>
-      <section>
+      {!publicRuntime && <><section>
         <h2>Train the 3D policy</h2>
         {terrain?.published && (
           <p>
@@ -476,6 +552,7 @@ export default function MoonLab({
           </div>
         )}
       </section>
+      </>}
     </>
   );
 }
