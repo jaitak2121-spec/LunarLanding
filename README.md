@@ -8,6 +8,10 @@ LunarLand AI is a reinforcement learning workstation for training a lunar lander
 
 ## Plan a South Pole site visit
 
+Choose a site and select **Fly soft landing** or **Show crash landing**. Both presets run MuJoCo in your browser. Open **Flight parameters** to change the approach and **Site overview** to see 5.12 km of terrain. The latest 20 public flights are kept in browser storage. [Launch the South Pole flight simulator](https://jaitak2121-spec.github.io/LunarLanding/)
+
+The simulator uses native 80 m LOLA elevation samples near Connecting Ridge, Shackleton Rim, de Gerlache Rim 1, Haworth and Nobile Rim 1. The 16 m flight area interpolates the measured surface at its original scale. Footpad-scale hazards remain unresolved. Each target uses the nearest sampled approach with a slope of 7° or less in a 3.2 km search around the reference point. The viewport shows the offset. A soft landing records first contact within the simulator’s speed, attitude and position limits. [NASA terrain product](https://pgda.gsfc.nasa.gov/products/90) · [NASA reference coordinates](https://ntrs.nasa.gov/citations/20250002845)
+
 Open **South Pole planner** to compare five reference sites using NASA LOLA terrain and JPL Horizons. Inspect the relief and slope maps, choose a UTC date range, and compare sunlight and Earth visibility against each local skyline. Adjust the ranking weights or download hourly visibility estimates. [Study results and reproduction steps](POLAR-STUDY.md)
 
 ## Fly the 3D Moon benchmark

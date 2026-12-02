@@ -24,6 +24,8 @@ If Box2D fails to import, sync the locked environment with Python 3.11 and launc
 
 ## Browser verification
 
+To regenerate the five terrain windows from the native NASA GeoTIFF, run `uv run python -m lunar.moon_sites_build LDEM_80S_80MPP_ADJ.TIF`. To build the public simulator from its bundled windows, first run `uv run python -m lunar.moon_web_data` in the repository root. In `frontend/`, run `npm ci`, `npm run build:public -- --base=/LunarLanding/`, and `npx playwright test --config playwright.public.config.ts`. GitHub Pages serves the resulting `dist-public/` directory.
+
 From frontend/, install the Chromium build used by Playwright and run the end-to-end test.
 
 ```sh
