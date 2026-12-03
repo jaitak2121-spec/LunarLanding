@@ -64,13 +64,15 @@ test("flies both outcomes at all five NASA sites with a static host", async ({ p
   const site = page.getByRole("combobox", { name: "Landing site", exact: true });
   const timeline = page.getByRole("slider", { name: "3D flight timeline" });
   const metrics = page.locator(".moon-metrics");
+  const saved = page.getByRole("combobox", { name: "Saved 3D replay" });
   await expect(site).toHaveValue("connecting");
   for (const id of ["connecting", "shackleton", "de-gerlache", "haworth", "nobile"]) {
     await site.selectOption(id);
     await expect(site).toHaveValue(id);
     for (const [button, outcome] of [["Fly soft landing", "Landed"], ["Show crash landing", "Crash landing"]]) {
+      const previous = await saved.inputValue();
       await page.getByRole("button", { name: button, exact: true }).click();
-      await expect(page.getByRole("button", { name: "Pause 3D flight" })).toBeEnabled();
+      await expect(saved).not.toHaveValue(previous);
       await expect(timeline).toBeEnabled();
       await timeline.press("End");
       await expect(metrics).toContainText(outcome);
@@ -83,7 +85,6 @@ test("flies both outcomes at all five NASA sites with a static host", async ({ p
   await page.locator(".moon-viewport").screenshot({ path: testInfo.outputPath("nobile-relief.png") });
   await page.getByRole("button", { name: "Flight view" }).click();
   await page.locator(".moon-viewport").screenshot({ path: testInfo.outputPath("nobile-crash.png") });
-  const saved = page.getByRole("combobox", { name: "Saved 3D replay" });
   const crashId = await saved.inputValue();
   await page.reload();
   await saved.selectOption(crashId);
