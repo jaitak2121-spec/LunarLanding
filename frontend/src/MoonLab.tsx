@@ -13,7 +13,7 @@ export const MOON = "MoonLander3D-v1";
 const MoonScene = lazy(() => import("./MoonScene"));
 export type Flight = Omit<Run, "frames"> & {
   frames: MoonFrame[];
-  config: Run["config"] & { initial?: InitialConditions | null; controls?: FixedControls };
+  config: Run["config"] & { initial?: InitialConditions | null; controls?: FixedControls; approach?: string };
 };
 export type MoonRuntime = {
   scene: (site: string | null) => Promise<MoonTerrain>;
@@ -47,6 +47,9 @@ export default function MoonLab({
   const [evalSeed, setEvalSeed] = useState(3000);
   const [count, setCount] = useState(20);
   const [browserReplays, setBrowserReplays] = useState(() => publicRuntime?.saved() ?? []);
+  const [approach, setApproach] = useState("ppo-standard");
+  const [comparison, setComparison] = useState<Flight[]>([]);
+  const [runningSite, setRunningSite] = useState("");
 
   function loadTerrain(site: string | null) {
     return publicRuntime ? publicRuntime.scene(site) : request<MoonTerrain>(
@@ -61,7 +64,10 @@ export default function MoonLab({
         .then((data) => {
           if (active) {
             setTerrain(data);
-            if (publicRuntime) setInitial(data.scenarios[0].config.initial);
+            if (publicRuntime) {
+              const standard = data.scenarios.find((item) => item.id === "ppo-standard");
+              if (standard) useScenario(standard);
+            }
           }
         })
         .catch((reason) => {
@@ -134,6 +140,39 @@ export default function MoonLab({
     }
   }
 
+  function restorePublicFlight(record: Flight, next: MoonTerrain) {
+    setTerrain(next);
+    select(record.config.model);
+    setSeed(record.config.seed);
+    setInitial(record.config.initial ?? null);
+    setFixed(record.config.controls);
+    setScenarioId(record.config.approach ?? "");
+    if (record.config.approach) setApproach(record.config.approach);
+    play(record);
+  }
+
+  function flyPpo(allSites: boolean) {
+    if (!terrain || !publicRuntime) return;
+    const sites = allSites ? terrain.sites : terrain.sites.filter((item) => item.id === terrain.site);
+    void act(async () => {
+      if (allSites) setComparison([]);
+      try {
+        for (const [i, site] of sites.entries()) {
+          setRunningSite(site.name);
+          const next = await publicRuntime.scene(site.id);
+          const preset = next.scenarios.find((item) => item.id === approach);
+          if (!preset) throw Error("This terrain is missing the selected PPO starting conditions.");
+          const record = await publicRuntime.simulate({ ...preset.config, site: site.id, approach });
+          setBrowserReplays(publicRuntime.saved());
+          if (allSites) setComparison((previous) => [...previous, record]);
+          if (i === 0) restorePublicFlight(record, next);
+        }
+      } finally {
+        setRunningSite("");
+      }
+    });
+  }
+
   function changeSite(site: string | null) {
     void act(async () => {
       const next = await loadTerrain(site);
@@ -146,6 +185,8 @@ export default function MoonLab({
       setSeed(undefined);
       setInitial(site ? next.scenarios[0].config.initial : null);
       setFixed(undefined);
+      const preset = publicRuntime && next.scenarios.find((item) => item.id === approach);
+      if (preset) useScenario(preset);
     });
   }
 
@@ -165,6 +206,21 @@ export default function MoonLab({
           <h2>{site?.name ?? "Lunar test range"}</h2>
           <small>{MOON}</small>
         </header>
+        {publicRuntime && (
+          <div className="controls">
+            <label>
+              PPO approach
+              <select value={approach} disabled={busy || !terrain}
+                onChange={(event) => setApproach(event.target.value)}>
+                <option value="ppo-standard">Standard approach</option>
+                <option value="ppo-fast">Crash trial · fast, tilted approach</option>
+              </select>
+            </label>
+            <Button disabled={busy || !terrain} onClick={() => flyPpo(false)}>Fly PPO here</Button>
+            <Button disabled={busy || !terrain} onClick={() => flyPpo(true)}>Fly PPO at all 5 sites</Button>
+            {runningSite && <span role="status">Simulating {runningSite}…</span>}
+          </div>
+        )}
         <div className="controls">
           <label>
             Landing site
@@ -200,8 +256,20 @@ export default function MoonLab({
               terrain={terrain}
               frame={frame}
               impact={crash ? terminalContact?.point : undefined}
+              outcome={last ? flight?.outcome : undefined}
             />
           </Suspense>
+        )}
+        {comparison.length > 0 && (
+          <div className="controls" role="group" aria-label="Five-site PPO replays">
+            {comparison.map((record) => (
+              <Button key={record.id} disabled={busy} aria-pressed={flight?.id === record.id}
+                onClick={() => void act(async () =>
+                  restorePublicFlight(record, await loadTerrain(record.config.site!)))}>
+                Replay {terrain?.sites.find((item) => item.id === record.config.site)?.name} · {record.outcome}
+              </Button>
+            ))}
+          </div>
         )}
         <div className="controls">
           <label>
@@ -235,7 +303,7 @@ export default function MoonLab({
                 setScenarioId("");
               }}
             >
-              {!publicRuntime && terrain?.published && (
+              {terrain?.published && (
                 <option value="published">Published 3D PPO</option>
               )}
               {!publicRuntime && <option value="">Random baseline</option>}
@@ -277,7 +345,7 @@ export default function MoonLab({
             Saved 3D replay
             <select
               value={flight?.id ?? ""}
-              disabled={busy}
+              disabled={busy || !terrain}
               onChange={(e) => {
                 const record = replays.find((r) => r.id === e.target.value);
                 if (record)
@@ -289,6 +357,10 @@ export default function MoonLab({
                         ? Promise.resolve(browserReplays.find((item) => item.id === record.id)!.frames)
                         : request<MoonFrame[]>("moon/replay/" + record.id),
                     ]);
+                    if (publicRuntime && next) {
+                      restorePublicFlight({ ...record, frames }, next);
+                      return;
+                    }
                     if (next !== terrain) {
                       setTerrain(next);
                       setScenarioId("");
@@ -300,7 +372,7 @@ export default function MoonLab({
               <option value="">Select episode</option>
               {replays.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.outcome} · {terrain?.sites.find((item) => item.id === r.config.site)?.name ?? "Test range"}
+                  {r.outcome} · {terrain?.sites.find((item) => item.id === r.config.site)?.name ?? "Test range"} · {r.algorithm}
                   {!publicRuntime && ` · seed ${r.config.seed}`} · {r.id.slice(0, 8)}
                 </option>
               ))}

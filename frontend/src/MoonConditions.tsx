@@ -22,6 +22,7 @@ export type MoonScenario = {
     seed: number;
     model: string | null;
     site?: string | null;
+    approach?: string;
     initial: InitialConditions | null;
     controls: FixedControls;
   };

@@ -8,7 +8,13 @@ LunarLand AI is a reinforcement learning workstation for training a lunar lander
 
 ## Plan a South Pole site visit
 
-Choose a site and select **Fly soft landing** or **Show crash landing**. Both presets run MuJoCo in your browser. Open **Flight parameters** to change the approach and **Site overview** to see 5.12 km of terrain. The latest 20 public flights are kept in browser storage. [Launch the South Pole flight simulator](https://jaitak2121-spec.github.io/LunarLanding/)
+Watch the trained 3D PPO model fly the same approach over five different lunar surfaces. The browser loads the published actor weights and computes new thrust and attitude commands 20 times per simulated second. [Launch the South Pole flight simulator](https://jaitak2121-spec.github.io/LunarLanding/)
+
+1. Leave **PPO approach** on **Standard approach**, then select **Fly PPO at all 5 sites**. The first flight plays immediately. Select a site's replay button to watch its descent. **Fly PPO here** runs just the selected site.
+2. Select **Crash trial · fast, tilted approach** and fly again. The lander starts 2 m above the target datum with 15° roll, 0.9 m/s lateral speed and 1.5 m/s downward speed. The same actor attempts recovery. On a crash, the viewport marks first contact and the telemetry reports the reason and impact speeds.
+3. Open **Saved 3D replay** to revisit any of the latest 20 flights in this browser. Use the timeline or 0.5× playback to inspect touchdown. For a custom trial, select **Published 3D PPO**, edit **Flight parameters**, and press **Fly 3D episode**.
+
+The two preset starts are demonstrations. For a fixed-control comparison, use **Fly soft landing** or **Show crash landing**. **Site overview** shows the surrounding 5.12 km of terrain.
 
 The simulator uses native 80 m LOLA elevation samples near Connecting Ridge, Shackleton Rim, de Gerlache Rim 1, Haworth and Nobile Rim 1. The 16 m flight area interpolates the measured surface at its original scale. Footpad-scale hazards remain unresolved. Each target uses the nearest sampled approach with a slope of 7° or less in a 3.2 km search around the reference point. The viewport shows the offset. A soft landing records first contact within the simulator’s speed, attitude and position limits. [NASA terrain product](https://pgda.gsfc.nasa.gov/products/90) · [NASA reference coordinates](https://ntrs.nasa.gov/citations/20250002845)
 

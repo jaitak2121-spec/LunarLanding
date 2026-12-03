@@ -298,7 +298,7 @@ function createScene(canvas: HTMLCanvasElement, terrain: MoonTerrain) {
         lander.position.set(...frame.position);
         const [w, x, y, z] = frame.rotation;
         lander.quaternion.set(x, y, z, w);
-        glow.visible = frame.throttle !== null && frame.throttle > -0.88;
+        glow.visible = !impact && frame.throttle !== null && frame.throttle > -0.88;
         glow.scale.y = 0.3 + 0.7 * ((frame.throttle ?? 0) + 1);
       }
       draw();
@@ -335,10 +335,12 @@ export default function MoonScene({
   terrain,
   frame,
   impact,
+  outcome,
 }: {
   terrain: MoonTerrain;
   frame?: MoonFrame;
   impact?: MoonFrame["position"];
+  outcome?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof createScene> | undefined>(undefined);
@@ -377,6 +379,7 @@ export default function MoonScene({
           frame ? "3D physics lander at step " + frame.step : "3D lunar terrain"
         }
       />
+      {outcome && <strong className={"moon-outcome" + (impact ? " impact" : "")}>{outcome}</strong>}
       <div className="moon-overlay">
         <span>
           {failed
