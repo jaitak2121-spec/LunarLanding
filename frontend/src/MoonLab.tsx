@@ -11,7 +11,10 @@ import {
 
 export const MOON = "MoonLander3D-v1";
 const MoonScene = lazy(() => import("./MoonScene"));
-export type Flight = Omit<Run, "frames"> & { frames: MoonFrame[] };
+export type Flight = Omit<Run, "frames"> & {
+  frames: MoonFrame[];
+  config: Run["config"] & { initial?: InitialConditions | null; controls?: FixedControls };
+};
 export type MoonRuntime = {
   scene: (site: string | null) => Promise<MoonTerrain>;
   simulate: (config: MoonScenario["config"]) => Promise<Flight>;

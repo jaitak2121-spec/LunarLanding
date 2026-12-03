@@ -3,17 +3,25 @@ import json
 from pathlib import Path
 
 from .moon import DECIMATION, GRAVITY, STEP_LIMIT, terrain_model
-from .moon_api import resolve_site, scene
+from .moon_api import Flight, InitialConditions, WEIGHTS, resolve_site, scene
 from .moon_sites import site_catalog
 
 
 def build():
     output = Path(__file__).resolve().parent.parent / "frontend/public/moon-sites"
     output.mkdir(parents=True, exist_ok=True)
+    checkpoint = json.loads(WEIGHTS.read_text())
+    (output / "ppo-actor.json").write_text(json.dumps(checkpoint["layers"], separators=(",", ":")))
     for site in site_catalog():
         identifier = site["id"]
         terrain = scene(identifier)
-        terrain.update(published=None, demo_seed=None)
+        for key, label, start in (
+            ("ppo-standard", "PPO · standard approach", dict(z=1.8, vx=.05, vz=-.15, roll=4)),
+            ("ppo-fast", "PPO · fast tilted approach", dict(z=2, vx=.9, vz=-1.5, roll=15)),
+        ):
+            initial = InitialConditions(x=.35, y=-.25, pitch=-3, **start)
+            config = Flight(model="published", site=identifier, initial=initial)
+            terrain["scenarios"].append(dict(id=key, outcome=label, config=config.model_dump()))
         xml, base, relief = terrain_model(resolve_site(identifier)[0])
         data = dict(terrain=terrain, xml=xml, base=base, relief=relief,
                     gravity=GRAVITY, decimation=DECIMATION, step_limit=STEP_LIMIT)

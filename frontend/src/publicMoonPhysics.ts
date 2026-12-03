@@ -15,6 +15,31 @@ export type SiteModel = {
 };
 
 let engine: ReturnType<typeof loadMujoco> | undefined;
+type Layer = { weight: number[][]; bias: number[] };
+type Policy = (data: MjData) => number[];
+let actor: Promise<Policy> | undefined;
+
+async function loadActor(): Promise<Policy> {
+  const response = await fetch(import.meta.env.BASE_URL + "moon-sites/ppo-actor.json");
+  if (!response.ok) throw Error("Could not load the trained PPO model. Try again.");
+  const layers: Layer[] = await response.json();
+  return (data) => {
+    const [x, y, z, w, a, b, c] = data.qpos;
+    const sign = w < 0 ? -1 : 1;
+    let values = Float32Array.of(x / 2, y / 2, (z - 0.395) / 2,
+      w * sign, a * sign, b * sign, c * sign, ...data.qvel);
+    for (const [index, layer] of layers.entries()) {
+      const output = new Float32Array(layer.bias.length);
+      for (const [i, row] of layer.weight.entries()) {
+        let sum = layer.bias[i];
+        for (let j = 0; j < row.length; j++) sum += row[j] * values[j];
+        output[i] = index === layers.length - 1 ? Math.max(-1, Math.min(1, sum)) : Math.tanh(sum);
+      }
+      values = output;
+    }
+    return Array.from(values);
+  };
+}
 const vec3 = (values: Float64Array, start = 0): MoonFrame["position"] =>
   [values[start], values[start + 1], values[start + 2]];
 const norm = (values: Float64Array) => Math.hypot(...values);
@@ -60,12 +85,23 @@ export async function simulate(site: SiteModel, config: MoonScenario["config"]):
     throw error;
   });
   const mj = await engine;
+  let policy: Policy | undefined;
+  if (config.model === "published") {
+    actor ??= loadActor().catch((error) => {
+      actor = undefined;
+      throw error;
+    });
+    policy = await actor;
+  } else if (config.model !== "fixed") {
+    throw Error("Choose the published PPO model or fixed controls for a public flight.");
+  }
   const { terrain, base, relief, gravity, decimation, step_limit: limit } = site;
   const model = mj.MjModel.from_xml_string(site.xml);
   const data = new mj.MjData(model);
   try {
     model.hfield_data.set(terrain.height.map((height) => (height - base) / relief));
-    const initial = config.initial ?? terrain.scenarios[0].config.initial!;
+    const preset = terrain.scenarios.find(({ id }) => id === (policy ? "ppo-standard" : "landing"));
+    const initial = config.initial ?? preset!.config.initial!;
     const { x, y, z, vx, vy, vz, roll, pitch, yaw } = initial;
     if (Math.hypot(x, y) >= 3)
       throw Error("Start within 3 m of the center of the test range.");
@@ -78,11 +114,8 @@ export async function simulate(site: SiteModel, config: MoonScenario["config"]):
 
     const hull = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM.value, "hull");
     const { throttle, roll: rollCommand, pitch: pitchCommand, yaw: yawCommand } = config.controls;
-    const command = [rollCommand, pitchCommand, yawCommand];
-    const action = 2 * throttle - 1;
-    const thrust = model.body_mass[1] * gravity * (1 + action);
+    const fixedAction = [2 * throttle - 1, rollCommand, pitchCommand, yawCommand];
     const gains = [0.24, 0.24, 0.16];
-    const attitudeCost = 0.018 * command.reduce((sum, value) => sum + value ** 2, 0);
     const frames: MoonFrame[] = [];
     let total = 0;
     let previous = potential(data);
@@ -95,6 +128,9 @@ export async function simulate(site: SiteModel, config: MoonScenario["config"]):
     }
     frames.push(frame(0, null));
     for (let step = 1; step <= limit; step++) {
+      const [action, ...command] = policy ? policy(data) : fixedAction;
+      const thrust = model.body_mass[1] * gravity * (1 + action);
+      const attitudeCost = 0.018 * command.reduce((sum, value) => sum + value ** 2, 0);
       for (let tick = 0; tick < decimation; tick++) {
         const rotation: Float64Array = data.xmat.subarray(9, 18);
         const torque = command.map((value, axis) => value * gains[axis] - 0.29 * data.qvel[3 + axis]);
@@ -127,8 +163,8 @@ export async function simulate(site: SiteModel, config: MoonScenario["config"]):
     }
     return {
       id: crypto.randomUUID(), created: new Date().toISOString(), environment: "MoonLander3D-v1",
-      kind: "simulation", algorithm: "Fixed controls", status: "completed",
-      config: { ...config, model: "fixed" }, versions: { mujoco: mj.mj_versionString() },
+      kind: "simulation", algorithm: policy ? "PPO" : "Fixed controls", status: "completed",
+      config: { ...config, initial, model: config.model! }, versions: { mujoco: mj.mj_versionString() },
       steps: frames.length - 1, fps: 20, reward: total, outcome, contact, frames,
     };
   } finally {
