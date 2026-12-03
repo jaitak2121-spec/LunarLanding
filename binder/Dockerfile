@@ -17,7 +17,9 @@ RUN pip install --no-cache-dir uv==0.11.8 \
 RUN useradd --uid 1000 --create-home --no-log-init jovyan && chown jovyan:jovyan /home/jovyan
 COPY --chown=jovyan:jovyan lunar/ lunar/
 COPY --from=frontend --chown=jovyan:jovyan /build/dist/ frontend/dist/
-COPY binder/jupyter_server_config.py /etc/jupyter/jupyter_server_config.py
+COPY binder/pyproject.toml binder/workstation_proxy.py /tmp/workstation-proxy/
+RUN uv pip install --system --no-cache /tmp/workstation-proxy \
+    && python -c "from importlib.metadata import entry_points; assert next(iter(entry_points(group='jupyter_serverproxy_servers', name='workstation'))).load()()['command']"
 ENV SDL_VIDEODRIVER=dummy OMP_NUM_THREADS=1 HOME=/home/jovyan
 USER jovyan
 CMD ["jupyter", "notebook", "--ip=0.0.0.0"]
