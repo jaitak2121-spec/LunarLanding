@@ -233,7 +233,7 @@ export default function PolarPlanner() {
               </dl>
               <a download={row.site.id + "-visibility.csv"} href={import.meta.env.MODE === "public-flight"
                 ? import.meta.env.BASE_URL + "workstation/" + row.site.id + "-hours.csv"
-                : "/api/polar/" + row.site.id + "/hours.csv"}>
+                : "api/polar/" + row.site.id + "/hours.csv"}>
                 Download hourly data (CSV)
               </a>
             </>

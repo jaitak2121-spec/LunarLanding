@@ -58,6 +58,12 @@ export type Run = {
   } | null;
   error?: string;
 };
+export function socketURL(route: string) {
+  const url = new URL("api/" + route, document.baseURI);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return url;
+}
+
 export async function request<T>(
   path: string,
   body?: unknown,
@@ -72,7 +78,7 @@ export async function request<T>(
       return result.json();
     }
   }
-  const r = await fetch("/api/" + path, {
+  const r = await fetch("api/" + path, {
     method: method ?? (body ? "POST" : "GET"),
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,

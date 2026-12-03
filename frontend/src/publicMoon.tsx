@@ -72,6 +72,12 @@ function Workstation() {
       {Object.entries(pages).map(([id, label]) => <a key={id} href={"#" + id}
         aria-current={id === page ? "page" : undefined}>{label}</a>)}
     </nav>
+    <details className="moon-conditions"><summary>Original Python workstation</summary>
+      <p>Start an isolated Binder session for the live Box2D laboratory, full Stable-Baselines3 training,
+        model library and exports. Startup depends on available capacity. Download experiments before the session expires.</p>
+      <a href="https://mybinder.org/v2/gh/jaitak2121-spec/LunarLanding/main?urlpath=workstation%2F"
+        target="_blank" rel="noreferrer">Launch Python workstation in a new tab</a>
+    </details>
     {storageError && <p role="alert">{storageError}</p>}
     <div hidden={page !== "moon"}>
       <MoonLab runs={runs} online publicRuntime={runtime}/>

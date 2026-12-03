@@ -25,7 +25,7 @@ import {
   ErrorBar,
   Legend,
 } from "recharts";
-import { request, display, type Run, type Frame } from "./data";
+import { socketURL, request, display, type Run, type Frame } from "./data";
 import { Showcase, ReplayOptions } from "./Showcase";
 import EpisodeViewport from "./EpisodeViewport";
 import { EpisodeLesson } from "./EpisodeLesson";
@@ -193,11 +193,7 @@ function App() {
       ws: WebSocket,
       timer: ReturnType<typeof setTimeout>;
     function connect() {
-      ws = new WebSocket(
-        (location.protocol === "https:" ? "wss://" : "ws://") +
-          location.host +
-          "/api/updates",
-      );
+      ws = new WebSocket(socketURL("updates"));
       ws.onmessage = (e) => {
         if (!closed) {
           R(JSON.parse(e.data));
@@ -332,11 +328,7 @@ function App() {
     U(undefined);
     A(true);
     setLive(true);
-    const ws = new WebSocket(
-      (location.protocol === "https:" ? "wss://" : "ws://") +
-        location.host +
-        "/api/live",
-    );
+    const ws = new WebSocket(socketURL("live"));
     liveSocket.current = ws;
     ws.onopen = () =>
       ws.send(JSON.stringify({ seed, model: selectedModel || null }));
@@ -914,8 +906,8 @@ function App() {
               <header>
                 <h2>Experiment records</h2>
                 <span>
-                  <a href="/api/export/json">Export JSON</a> ·{" "}
-                  <a href="/api/export/csv">CSV</a>
+                  <a href="api/export/json">Export JSON</a> ·{" "}
+                  <a href="api/export/csv">CSV</a>
                 </span>
               </header>
               <History runs={runs} />
