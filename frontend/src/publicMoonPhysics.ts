@@ -16,18 +16,25 @@ export type SiteModel = {
 
 let engine: ReturnType<typeof loadMujoco> | undefined;
 type Layer = { weight: number[][]; bias: number[] };
-type Policy = (data: MjData) => number[];
+export type Policy = (observation: number[]) => number[];
+function observe(data: MjData) {
+  const [x, y, z, w, a, b, c] = data.qpos;
+  const sign = w < 0 ? -1 : 1;
+  return [x / 2, y / 2, (z - 0.395) / 2, w * sign, a * sign, b * sign, c * sign, ...data.qvel];
+}
+export function publishedPolicy() {
+  actor ??= loadActor().catch((error) => { actor = undefined; throw error; });
+  return actor;
+}
+
 let actor: Promise<Policy> | undefined;
 
 async function loadActor(): Promise<Policy> {
   const response = await fetch(import.meta.env.BASE_URL + "moon-sites/ppo-actor.json");
   if (!response.ok) throw Error("Could not load the trained PPO model. Try again.");
   const layers: Layer[] = await response.json();
-  return (data) => {
-    const [x, y, z, w, a, b, c] = data.qpos;
-    const sign = w < 0 ? -1 : 1;
-    let values = Float32Array.of(x / 2, y / 2, (z - 0.395) / 2,
-      w * sign, a * sign, b * sign, c * sign, ...data.qvel);
+  return (observation) => {
+    let values = Float32Array.from(observation);
     for (const [index, layer] of layers.entries()) {
       const output = new Float32Array(layer.bias.length);
       for (const [i, row] of layer.weight.entries()) {
@@ -79,20 +86,14 @@ function contactOutcome(data: MjData, hull: number, incoming: MoonFrame["velocit
   return { outcome, contact: { point, vertical_speed: vertical, horizontal_speed: horizontal, reason } };
 }
 
-export async function simulate(site: SiteModel, config: MoonScenario["config"]): Promise<Flight> {
+export async function simulate(site: SiteModel, config: MoonScenario["config"], customPolicy?: Policy): Promise<Flight> {
   engine ??= loadMujoco({ locateFile: () => wasmUrl }).catch((error) => {
     engine = undefined;
     throw error;
   });
   const mj = await engine;
-  let policy: Policy | undefined;
-  if (config.model === "published") {
-    actor ??= loadActor().catch((error) => {
-      actor = undefined;
-      throw error;
-    });
-    policy = await actor;
-  } else if (config.model !== "fixed") {
+  const policy = customPolicy ?? (config.model === "published" ? await publishedPolicy() : undefined);
+  if (!policy && config.model !== "fixed") {
     throw Error("Choose the published PPO model or fixed controls for a public flight.");
   }
   const { terrain, base, relief, gravity, decimation, step_limit: limit } = site;
@@ -128,7 +129,7 @@ export async function simulate(site: SiteModel, config: MoonScenario["config"]):
     }
     frames.push(frame(0, null));
     for (let step = 1; step <= limit; step++) {
-      const [action, ...command] = policy ? policy(data) : fixedAction;
+      const [action, ...command] = policy ? policy(observe(data)) : fixedAction;
       const thrust = model.body_mass[1] * gravity * (1 + action);
       const attitudeCost = 0.018 * command.reduce((sum, value) => sum + value ** 2, 0);
       for (let tick = 0; tick < decimation; tick++) {

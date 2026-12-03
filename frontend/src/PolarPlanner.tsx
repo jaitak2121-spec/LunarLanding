@@ -154,7 +154,7 @@ export default function PolarPlanner() {
           <div className="polar-map">
             <img
               src={
-                layer === "slope" ? "/polar/slope.webp" : "/polar/relief.webp"
+                import.meta.env.BASE_URL + (layer === "slope" ? "polar/slope.webp" : "polar/relief.webp")
               }
               alt={
                 layer === "slope"
@@ -231,7 +231,9 @@ export default function PolarPlanner() {
                   <dd>{percent(row.metrics.smooth)}</dd>
                 </div>
               </dl>
-              <a href={"/api/polar/" + row.site.id + "/hours.csv"}>
+              <a download={row.site.id + "-visibility.csv"} href={import.meta.env.MODE === "public-flight"
+                ? import.meta.env.BASE_URL + "workstation/" + row.site.id + "-hours.csv"
+                : "/api/polar/" + row.site.id + "/hours.csv"}>
                 Download hourly data (CSV)
               </a>
             </>

@@ -612,3 +612,13 @@ main.public-moon {
 .episode-end strong {
   margin-inline-end: 6px;
 }
+
+.workstation-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 20px 0;
+  border-bottom: 1px solid #314158;
+}
+.workstation-tabs a { padding: 8px 0; color: #acbdce; }
+.workstation-tabs a[aria-current] { color: #97e7e2; border-bottom: 2px solid currentColor; }

@@ -58,7 +58,8 @@ export function Comparison({ runs }: { runs: Run[] }) {
       (r) =>
         r.config.model === training.id &&
         r.config.seed === evaluation?.config.seed &&
-        r.config.count === evaluation?.config.count,
+        r.config.count === evaluation?.config.count &&
+        r.config.site === evaluation?.config.site,
     );
     return match?.mean != null
       ? [
@@ -73,7 +74,8 @@ export function Comparison({ runs }: { runs: Run[] }) {
     (r) =>
       r.algorithm === "Random" &&
       r.config.seed === evaluation?.config.seed &&
-      r.config.count === evaluation?.config.count,
+      r.config.count === evaluation?.config.count &&
+        r.config.site === evaluation?.config.site,
   );
   const returns = evaluation?.scores ?? [];
   const bins = new Map<number, number>();

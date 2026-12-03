@@ -63,6 +63,15 @@ export async function request<T>(
   body?: unknown,
   method?: string,
 ): Promise<T> {
+  if (import.meta.env.MODE === "public-flight" && body === undefined && !method) {
+    const file = path === "polar/atlas" ? "atlas" : path === "showcase" ? "showcase"
+      : path.startsWith("showcase/") ? path.slice("showcase/".length) : null;
+    if (file) {
+      const result = await fetch(import.meta.env.BASE_URL + "workstation/" + encodeURIComponent(file) + ".json");
+      if (!result.ok) throw Error("Could not load the workstation data. Try again.");
+      return result.json();
+    }
+  }
   const r = await fetch("/api/" + path, {
     method: method ?? (body ? "POST" : "GET"),
     headers: { "Content-Type": "application/json" },

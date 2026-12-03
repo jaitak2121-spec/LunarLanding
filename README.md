@@ -6,6 +6,15 @@ LunarLand AI is a reinforcement learning workstation for training a lunar lander
 
 [Run the workstation](#run-locally) · [Try the demo](#try-the-demo) · [Read the experiment](EXPERIMENTS.md) · [Explore the architecture](ARCHITECTURE.md)
 
+## Public workstation
+
+[Open the public workstation](https://jaitak2121-spec.github.io/LunarLanding/). The 3D simulator opens first. Use the navigation to open the South Pole planner, original landing showcase, PPO training and evaluation, or experiment comparison. Existing public flights and their replay IDs use the same browser storage as earlier releases.
+
+- **South Pole planner** provides the original atlas, map layers, site ranking, hourly geometry and CSV downloads.
+- **Landing showcase** plays the original Gymnasium success, failure and time-limit recordings in 3D or native 2D. Scrub the timeline or inspect the recorded actions and rewards.
+- **PPO training and evaluation** runs MuJoCo on your device in a background worker. Choose a site, first seed and episode count. Training fits a linear correction to the published actor using Gaussian exploration, a learned value baseline, generalized advantage estimates and PPO's clipped objective. Checkpoints are available under **Flight policy** in the 3D simulator. Evaluation measures the selected frozen policy or a random baseline on the chosen seeds.
+- **Experiment comparison** plots the saved evaluations. Training and evaluation records live in this browser's IndexedDB, separately from the 3D flight replay history. Closing the tab ends an active job. Completed jobs survive a refresh.
+
 ## Plan a South Pole site visit
 
 Watch the trained 3D PPO model fly the same approach over five different lunar surfaces. The browser loads the published actor weights and computes new thrust and attitude commands 20 times per simulated second. [Launch the South Pole flight simulator](https://jaitak2121-spec.github.io/LunarLanding/)

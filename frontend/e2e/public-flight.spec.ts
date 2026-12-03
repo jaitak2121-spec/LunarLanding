@@ -105,3 +105,50 @@ test("flies both outcomes at all five NASA sites with a static host", async ({ p
   expect(apiRequests).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("opens the planner and showcase, trains, evaluates and flies a saved checkpoint", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("./");
+  const replay = page.getByRole("combobox", { name: "Saved 3D replay" });
+  await page.getByRole("button", { name: "Fly PPO here" }).click();
+  await expect(replay).not.toHaveValue("");
+  const original = await replay.inputValue();
+  await page.getByRole("link", { name: "South Pole planner", exact: true }).click();
+  await page.getByRole("combobox", { name: "Map layer" }).selectOption("slope");
+  const map = page.getByRole("img", { name: "LOLA-derived regional slope map" });
+  await expect.poll(() => map.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const csv = page.getByRole("link", { name: /CSV/i }).first();
+  const response = await page.request.get((await csv.getAttribute("href"))!);
+  expect((await response.text()).split("\n")[0]).toContain("sun_horizon_deg");
+  await page.getByRole("link", { name: "Landing showcase" }).click();
+  for (const name of ["Watch landing","Watch failed approach","Watch time limit"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name: "Pause recording" })).toBeVisible();
+    await page.getByRole("slider", { name: "Recording timeline" }).press("End");
+    await expect(page.getByRole("button", { name: "Play recording" })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "PPO training and evaluation" }).click();
+  const episodes = page.getByRole("spinbutton", { name: "Episodes", exact: true });
+  await episodes.fill("4");
+  await page.getByRole("button", { name: "Train PPO", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Checkpoint saved", { timeout: 45_000 });
+  const checkpoint = await page.getByRole("combobox", { name: "Policy", exact: true }).inputValue();
+  await page.getByRole("combobox", { name: "Experiment", exact: true }).selectOption("evaluation");
+  await episodes.fill("2");
+  await page.getByRole("button", { name: "Evaluate policy" }).click();
+  await expect(page.getByRole("status")).toContainText("Evaluation saved");
+  await page.getByRole("link", { name: "Experiment comparison" }).click();
+  await expect(page.getByText(/Evaluation seeds 3000–3001/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Evaluation seeds 3000–3001/)).toBeVisible();
+  await page.getByRole("link", { name: "3D simulator" }).click();
+  await replay.selectOption(original);
+  await page.getByRole("combobox", { name: "Flight policy", exact: true }).selectOption(checkpoint);
+  await page.getByRole("button", { name: "Fly 3D episode" }).click();
+  await expect(replay).not.toHaveValue(original);
+  const records: Flight[] = await page.evaluate(() => JSON.parse(localStorage.getItem("lunarland-public-replays-v1")!));
+  expect(records.map((record) => record.config.model)).toEqual([checkpoint, "published"]);
+  expect(records[0].frames).not.toEqual(records[1].frames);
+  expect(errors).toEqual([]);
+});
