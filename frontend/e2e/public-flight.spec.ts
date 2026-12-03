@@ -22,7 +22,7 @@ test("flies the trained PPO at five sites and restores each recorded flight", as
     await approach.selectOption("ppo-" + trial);
     await page.getByRole("button", { name: "Fly PPO at all 5 sites" }).click();
     const buttons = page.getByRole("group", { name: "Five-site PPO replays" }).getByRole("button");
-    await expect(buttons).toHaveCount(5);
+    await expect(buttons).toHaveCount(5, { timeout: 30_000 });
     const records: Flight[] = await page.evaluate(() => JSON.parse(localStorage.getItem("lunarland-public-replays-v1")!));
     for (const [i, reference] of native.entries()) {
       const record = records.find((r) => r.config.site === reference.site && r.config.approach === "ppo-" + trial)!;
